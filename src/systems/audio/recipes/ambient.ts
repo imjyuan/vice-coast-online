@@ -55,15 +55,9 @@ const HABANA_SCALE = [261.6, 293.7, 329.6, 392, 440, 523.3];
 export const AMBIENT_RECIPES: RecipeTable<'ambient.'> = {
   'ambient.beach.loop': {
     build: (s) => {
-      // Waves: pink noise swelling at 0.1 Hz with a brighter hiss out of phase.
-      bed(s, { kind: 'pink', filter: 'lowpass', freq: 900, vol: 0.5, lfoHz: 0.1, lfoDepth: 0.5 });
-      bed(s, { kind: 'white', filter: 'bandpass', freq: 3000, q: 0.6, vol: 0.12, lfoHz: 0.13, lfoDepth: 0.7 });
-      s.periodic(
-        () => s.rand(6, 15),
-        (at) => {
-          for (let i = 0; i < 3; i++) seagull(s, at + i * s.rand(0.35, 0.5), 0.06);
-        },
-      );
+      // Gentle rolling ocean waves + soft coastal breeze.
+      bed(s, { kind: 'brown', filter: 'lowpass', freq: 420, vol: 0.34, lfoHz: 0.11, lfoDepth: 0.45, filterLfoHz: 0.11, filterLfoDepth: 180 });
+      bed(s, { kind: 'pink', filter: 'lowpass', freq: 680, vol: 0.12, lfoHz: 0.08, lfoDepth: 0.35 });
     },
   },
   'ambient.city.loop': {

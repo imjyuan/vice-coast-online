@@ -33,7 +33,7 @@ export const AudioConfig = {
     smoothing: 0.12,
   },
 
-  defaultBusVolumes: { master: 0.9, sfx: 1, engine: 0.8, ambient: 0.7, ui: 0.8, music: 0.6 } as Record<AudioBus, number>,
+  defaultBusVolumes: { master: 0.72, sfx: 0.75, engine: 0.55, ambient: 0.45, ui: 0.55, music: 0.45 } as Record<AudioBus, number>,
 
   compressor: { threshold: -14, knee: 18, ratio: 4, attack: 0.003, release: 0.25 },
 
@@ -50,8 +50,8 @@ export const AudioConfig = {
     surfaceRayInterval: 0.5,
     rayHeight: 0.6,
     rayLength: 1.6,
-    volumeMin: 0.3,
-    volumeMax: 0.7,
+    volumeMin: 0.16,
+    volumeMax: 0.32,
     pitchJitter: 0.1,
     /** Fall speeds (m/s) that trigger a landing sound and the hard variant. */
     landMinFallSpeed: 2.5,

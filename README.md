@@ -1,81 +1,78 @@
-# LEONIDA
+# 罪恶海岸 Online · Vice Coast Online
 
-A GTA VI-style open-world crime sandbox that runs in the browser. Vice City, State of Leonida, rebuilt as a
-stylized low-poly city in Three.js with Rapier physics. Everything — buildings, cars, people, audio — is generated
-from code; there are no downloaded assets.
+基于 **Three.js + Rapier3D + TypeScript + WebSocket** 打造的浏览器 3D 开放世界与多人联机犯罪沙盒游戏。  
+A browser-based 3D open-world crime sandbox & multiplayer game built with Three.js, Rapier physics, TypeScript, and WebSockets.
 
-Non-commercial fan project for testing. No Rockstar assets, logos, fonts or music are used. Grand Theft Auto, GTA and
-related names are trademarks of Take-Two Interactive; this project is not affiliated with or endorsed by Rockstar Games
-or Take-Two.
+---
 
-## Play it
+## 核心特色 · Features
 
-**https://bridge-mind.github.io/leonida/** — built from `main` on every push by [GitHub Actions](.github/workflows/deploy.yml).
-Desktop Chrome, Edge or Firefox with WebGL2 and a keyboard + mouse; no mobile support.
+- **霓虹海滨开放世界**：海滩大道、酒店别墅、游艇码头、24 小时昼夜循环与水面游泳/潜水（支持呼吸值与水下视觉）。
+- **多人联机模式（支持局域网 & 跨网公网联机）**：
+  - 内置 WebSocket 联机中继服务器（支持开发服一体化启动或独立部署 `npm run server`），支持自定义 `?ws=` 联机地址。
+  - 实时位置/姿态/载具同步、联机文字聊天（`T`）、联机大厅房间系统（`O`）与玩家间 PvP。
+  - 4 种 GTA Online 风格自由模式多人活动：**山丘之王（King of the Castle）**、**抢手货（Hot Property）**、**极速检查点（Checkpoint Rush）**、**赏金猎人（Bounty Hunt）**。
+- **1~6 星警察通缉与枪战系统**：
+  - 杀人（枪击、肉搏、开车撞杀）必定升星，星级越高追捕的警车、警察、SWAT 特警、路障钉刺带与武装直升机越多。
+  - 3D 警车/特警车/全系枪械模型，持枪 NPC 与警察会开枪反击，主角中枪会扣血致死；击杀 NPC 必掉现金，持枪敌人阵亡必掉 3D 武器拾取物。
+- **医院买药治疗体系**：
+  - 取消自动回血，受伤后需前往地图红十字 **【医院】** 按 `E` 购药（`$150/份`，上限 5 份），徒步按 `H` 吃药恢复生命值。
+- **可进入室内商店与抢劫玩法**：
+  - 武器店（买全系枪械/弹药/防弹衣，或直接击杀/瞄准店员抢店洗劫现金与展示枪械）、24/7 便利店、加油站、餐厅、银行、珠宝行、安全屋、赌场（21 点 / 轮盘 / 老虎机 / 幸运大转盘）。
+- **全地形自由驾驶 & 清晰中文化大地图**：
+  - 解除马路限制，支持城市道路、人行道、海滩与广场全地形自由驾驶。
+  - 小地图与全屏大地图（`M`）配备清晰中文地标图标与胶囊名牌，医院、武器店等核心地点一眼分辨。
 
-Found a bug? [Open an issue](https://github.com/bridge-mind/leonida/issues) with the URL you used, the console output
-and the results of the debug actions listed under [Debugging](#debugging).
+---
 
-## Run it
+## 快速运行 · Quick Start
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
+npm run dev
 ```
 
-Click the canvas to lock the mouse. `Esc` pauses. Full controls in [CONTROLS.md](CONTROLS.md).
+启动后在浏览器打开 `http://localhost:5173` 即可游玩（点击画面锁定视角，`Esc` 暂停）。
 
-Other scripts:
+### 联机服务器启动
+
+- **同局域网联机**：运行 `npm run dev` 后，同一 Wi-Fi/局域网的朋友直接访问终端显示的 `Network` 地址即可。
+- **跨网公网联机**：
+  - 方式一：使用内网穿透工具（如 Cloudflare Tunnel / ngrok）映射 `5173` 端口；
+  - 方式二：单独运行联机中继服 `npm run server`（默认端口 `8787`），客户端在联机大厅输入 `wss://你的域名/ws` 或通过 `?ws=wss://你的域名/ws` 参数连接。
+
+---
+
+## 常用按键 · Controls
+
+| 按键 | 功能 |
+| --- | --- |
+| `W A S D` | 移动 / 驾驶 |
+| `Shift` / `Space` / `C` | 冲刺 / 跳跃（水中上浮）/ 潜水 |
+| `鼠标左键` / `鼠标右键` | 开火・近战 / 瞄准・格挡 |
+| `Tab` / `1-6` / `R` | 武器轮盘 / 切枪 / 换弹 |
+| `F` | 上车 / 下车 / 抢车 |
+| `E` | 交互 / 进出商店 / 医院买药 / 买枪 |
+| `H` | 吃药治疗（消耗 1 份药品，+60 生命值） |
+| `M` | 打开 / 关闭全屏地图（左键设导航点） |
+| `O` / `T` | 联机大厅 / 联机聊天 |
+| `Esc` | 暂停菜单 |
+
+---
+
+## 开发脚本 · Scripts
 
 ```bash
-npm run typecheck  # tsc --noEmit
-npm test           # vitest (casino rules, road graph, spatial hash, audio pool ...)
-npm run build      # production bundle in dist/
-npm run preview    # serve dist/
-npm run smoke      # headless boot check (writes docs/screenshots/<name>.png + .log)
+npm run dev        # 启动开发服务器（含内置 WebSocket 联机中继）
+npm run server     # 启动独立 WebSocket 联机服务器
+npm run typecheck  # TypeScript 类型检查
+npm test           # 运行 Vitest 单元测试
+npm run build      # 构建生产静态包至 dist/
+npm run preview    # 本地预览 dist/
 ```
 
-## What is in the game
+---
 
-See [docs/PROGRESS.md](docs/PROGRESS.md) for the authoritative, per-system status (works / cut / known bugs / how to test). Current build: typechecked, unit-tested, code-reviewed and boots headlessly with zero console errors (`npm run smoke`), but it has had **very little hands-on play-testing** — expect rough edges and please report them.
+## 开源协议 · License
 
-- **World**: 2 km × 2 km Vice City with six districts (Vice Beach, Downtown, Little Habana, Port Gellhorn, the Docks, Grassrivers), a causeway, highways, water, and a 24-minute day/night cycle with neon and street lamps at dusk. No swimming, weather or boats.
-- **On foot**: third-person GTA camera, sprint, jump, aim, health/armor, WASTED → hospital.
-- **Vehicles**: nine archetypes (sedan, sports, muscle, SUV, pickup, van, taxi, police, SWAT), arcade single-body physics on Rapier (no per-wheel suspension), damage → smoke → fire → explosion, carjacking, traffic with lights and car-following, parked cars everywhere. No motorcycles or boats.
-- **Pedestrians**: instanced crowds that wander, chat, cower, flee, call the cops, fight back, and ragdoll; cash/weapon/armor/health pickups.
-- **Combat**: six weapons (fists, pistol, SMG, shotgun, rifle, sniper), weapon wheel, hitscan with headshots, melee combo, particles and tracers. No gun meshes on the player rig.
-- **Wanted**: six stars with the GTA 6 colored states (responding / searching / active), hot crime scenes, cruisers, cops on foot, SWAT, helicopters, roadblocks with spike strips, BUSTED → police station, respray to clear. Level 6 reuses SWAT (no army).
-- **Money**: rob peds and stores (24/7 ×4, gas station, Waffle Hut), sell cars at the chop shop, buy guns at Bullet Barn, eat, gamble. Chop shop and respray are drive-in markers, not garages.
-- **Casino**: Leonida Palms — blackjack (full rules, unit-tested), American roulette, slots, Lucky Wheel, cashier, guards.
-- **Story**: eight missions for Lucia and Jason with cutscenes, two repeatable jobs after the finale, an AI companion, Q character switching and the Caps Lock adrenaline ability.
-- **Meta**: minimap and full map with GPS routing, HUD, notifications, pause menu with settings, phone (contacts, map, Snapmatic, parody feed), per-system save/load (wanted level and police units are not saved).
-
-Known first-run blocker: the player, peds and pickups are currently invisible inside interiors (they are parented to the hidden world root); see `docs/PROGRESS.md` §4.
-
-## Debugging
-
-- `F3` toggles the performance overlay (`&perf` in the URL turns it on at boot).
-- `window.__game` is the `Game` instance; `__game.debug.list()` prints every debug action; `__game.debug.run('vehicles.spawnHere', 'sports')`. Core actions: `time.set:<hour>`, `time.scale:<s>`, `core.systems` (which systems are enabled/disabled), `core.perf`, `core.errors` (collected console errors), `core.save`, `core.load`.
-- URL params: `?systems=world,player,camera,vehicles` loads an isolation set; `&actions=time.set:22,player.teleport:0:0` runs actions after boot (comma between actions, colon between args, args JSON-parsed when possible, so arguments cannot contain `,` or `:`); `&autotest=<name>` runs `src/debug/autotests/<name>.ts` and logs `AUTOTEST PASS/FAIL`; `&notitle` skips the title screen (also skipped when `systems`, `autotest` or `actions` is present); `&spawn=x,z`.
-- A system that throws is logged as `[system:<id>]` and disabled for the session; the game keeps running. Check `__game.debug.run('core.systems')` when something silently stops working.
-- Reporting a bug: the URL you used, the console output, and the results of `core.errors`, `core.systems` and `core.perf`. Full recipes and every system's debug actions are in [docs/PROGRESS.md](docs/PROGRESS.md) §2.
-
-## Layout
-
-```
-src/core       game loop, events, input, time, save, state, contracts (peers.ts)
-src/physics    Rapier wrapper
-src/world      road graph, city generator, districts, landmarks, water, day/night, interiors
-src/entities   Player, Vehicle, Ped, Pickup
-src/systems    one folder per system (world, player, camera, vehicles, traffic, peds, ...)
-src/ui         HTML/CSS overlays
-src/casino     pure game logic (unit-tested)
-src/missions   story missions
-src/data       tunable tables (weapons, vehicles, peds, prices, landmarks, dialogue)
-docs           TEAM-PLAN, PROGRESS, per-system progress notes, screenshots
-```
-
-## License
-
-Code is released under the [MIT License](LICENSE). Character names and the setting are fan-fiction references to an
-unreleased Rockstar Games title and remain the property of their respective owners.
+本项目代码基于 [MIT License](LICENSE) 开源，仅供学习与非商业娱乐用途。

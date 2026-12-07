@@ -1,3 +1,4 @@
+import { Config } from '../core/Config';
 import type { Game } from '../core/Game';
 import type { GameState, WantedState } from '../core/GameState';
 import { UiConfig } from '../systems/ui/config';
@@ -24,8 +25,19 @@ export class HUD implements UiComponent {
   private readonly ammoMag: HTMLElement;
   private readonly ammoReserve: HTMLElement;
   private readonly clockEl: HTMLElement;
+  private readonly healthRow: HTMLElement;
+  private readonly healthFill: HTMLElement;
+  private readonly healthText: HTMLElement;
+  private readonly medkitRow: HTMLElement;
+  private readonly medkitText: HTMLElement;
+  private readonly hitFlashEl: HTMLElement;
+  private readonly underwaterEl: HTMLElement;
   private readonly abilityRow: HTMLElement | null;
   private readonly abilityFill: HTMLElement | null;
+  private readonly breathRow: HTMLElement;
+  private readonly breathFill: HTMLElement;
+  private readonly breathText: HTMLElement;
+  private readonly swimHintEl: HTMLElement;
 
   private shownCash = 0;
   private cashInitialised = false;
@@ -39,7 +51,13 @@ export class HUD implements UiComponent {
   private lastChips = -1;
   private lastClock = '';
   private lastWeaponKey = '';
+  private lastHealth = -1;
+  private lastMedkitKey = '';
+  private hitFlashTimer = 0;
   private lastAbilityPct = -1;
+  private lastBreathPct = -1;
+  private lastBreathVisible = false;
+  private lastUnderwater = false;
   private readonly offs: (() => void)[] = [];
 
   constructor(private readonly game: Game) {
@@ -65,23 +83,46 @@ export class HUD implements UiComponent {
     this.ammoEl.append(this.ammoMag, this.ammoReserve);
     this.weaponRow.append(this.weaponName, this.ammoEl);
     this.clockEl = el('div', 'hud-clock');
-    this.el.append(cashRow, this.chipsEl, starsRow, this.weaponRow, this.clockEl);
-    // Special-ability meter only exists when the characters system publishes `state.abilityCharge`.
-    if (game.systems.has('characters')) {
-      this.abilityRow = el('div', 'hud-ability');
-      this.abilityFill = el('div', 'hud-ability-fill');
-      const bar = el('div', 'hud-ability-bar');
-      bar.appendChild(this.abilityFill);
-      this.abilityRow.append(el('span', 'hud-ability-label', 'Ability'), bar);
-      this.el.appendChild(this.abilityRow);
-    } else {
-      this.abilityRow = null;
-      this.abilityFill = null;
-    }
+    this.healthRow = el('div', 'hud-health');
+    this.healthFill = el('div', 'hud-health-fill');
+    const healthBar = el('div', 'hud-health-bar');
+    healthBar.appendChild(this.healthFill);
+    this.healthText = el('span', 'hud-health-val', '100/100');
+    this.healthRow.append(el('span', 'hud-health-label', '生命值'), healthBar, this.healthText);
+    this.medkitRow = el('div', 'hud-medkit');
+    this.medkitText = el('span', 'hud-medkit-text', '药品 0/5 · 去医院买药');
+    this.medkitRow.append(el('span', 'hud-medkit-icon', '+'), this.medkitText);
+    this.hitFlashEl = el('div', 'hud-hit-flash');
+    document.body.appendChild(this.hitFlashEl);
+    this.underwaterEl = el('div', 'hud-underwater');
+    document.body.appendChild(this.underwaterEl);
+    this.el.append(cashRow, this.chipsEl, starsRow, this.weaponRow, this.clockEl, this.healthRow, this.medkitRow);
+    // Stamina bar (耐力值)
+    this.abilityRow = el('div', 'hud-ability');
+    this.abilityFill = el('div', 'hud-ability-fill');
+    const bar = el('div', 'hud-ability-bar');
+    bar.appendChild(this.abilityFill);
+    this.abilityRow.append(el('span', 'hud-ability-label', '耐力值'), bar);
+    this.el.appendChild(this.abilityRow);
+    // Breath bar (呼吸值) - visible in water or while recovering breath
+    this.breathRow = el('div', 'hud-breath');
+    this.breathRow.hidden = true;
+    this.breathFill = el('div', 'hud-breath-fill');
+    const breathBar = el('div', 'hud-breath-bar');
+    breathBar.appendChild(this.breathFill);
+    this.breathText = el('span', 'hud-breath-val', '100%');
+    this.breathRow.append(el('span', 'hud-breath-label', '呼吸值'), breathBar, this.breathText);
+    this.swimHintEl = el('div', 'hud-swim-hint', 'C / Ctrl 下潜 · Space 上浮 · Shift 加速游');
+    this.swimHintEl.hidden = true;
+    this.el.append(this.breathRow, this.swimHintEl);
 
     this.offs.push(
       game.events.on('economy:cashChanged', (e) => this.onCashChanged(e.delta)),
       game.events.on('wanted:cleared', () => this.startFlash()),
+      game.events.on('player:damaged', () => {
+        this.hitFlashTimer = 0.32;
+        this.hitFlashEl.style.opacity = '0.65';
+      }),
     );
   }
 
@@ -109,7 +150,10 @@ export class HUD implements UiComponent {
     this.updateStars(state, realDt);
     this.updateWeapon(state);
     this.updateChips(state);
+    this.updateHealth(state, realDt);
+    this.updateMedkits(state);
     this.updateAbility(state);
+    this.updateBreath(state);
     const clock = this.game.time.clockLabel;
     if (clock !== this.lastClock) {
       this.lastClock = clock;
@@ -192,17 +236,73 @@ export class HUD implements UiComponent {
     if (show) setText(this.chipsEl, `${chips.toLocaleString('en-US')} CHIPS`);
   }
 
+  private updateHealth(state: GameState, dt: number): void {
+    if (this.hitFlashTimer > 0) {
+      this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+      this.hitFlashEl.style.opacity = ((this.hitFlashTimer / 0.32) * 0.65).toFixed(2);
+    }
+    const maxHp = Config.player.maxHealth;
+    const hp = Math.max(0, Math.round(state.health));
+    if (hp === this.lastHealth) return;
+    this.lastHealth = hp;
+    const pct = clamp01(hp / maxHp);
+    this.healthFill.style.transform = `scaleX(${pct})`;
+    setText(this.healthText, `${hp}/${Math.round(maxHp)}`);
+    toggleClass(this.healthRow, 'mid', pct <= 0.5 && pct > 0.25);
+    toggleClass(this.healthRow, 'low', pct <= 0.25);
+  }
+
+  private updateMedkits(state: GameState): void {
+    const count = Math.max(0, Math.round(state.medkits));
+    const hurt = state.health <= 55;
+    const key = `${count}|${hurt ? 1 : 0}`;
+    if (key === this.lastMedkitKey) return;
+    this.lastMedkitKey = key;
+    if (count > 0) {
+      setText(this.medkitText, `药品 ${count}/5 · 按 H 吃药回血`);
+    } else {
+      setText(this.medkitText, hurt ? '药品 0/5 · 受伤请去【医院】买药！' : '药品 0/5 · 去医院买药');
+    }
+    toggleClass(this.medkitRow, 'has', count > 0);
+    toggleClass(this.medkitRow, 'warn', count === 0 && hurt);
+  }
+
   private updateAbility(state: GameState): void {
     if (!this.abilityRow || !this.abilityFill) return;
     const pct = Math.round(clamp01(state.abilityCharge) * 100);
     if (pct === this.lastAbilityPct) return;
     this.lastAbilityPct = pct;
     this.abilityFill.style.transform = `scaleX(${pct / 100})`;
-    toggleClass(this.abilityRow, 'full', pct >= 100);
+    toggleClass(this.abilityRow, 'low', pct <= 25);
+  }
+
+  private updateBreath(state: GameState): void {
+    const show = state.inWater || state.breath < 0.995;
+    if (show !== this.lastBreathVisible) {
+      this.lastBreathVisible = show;
+      setVisible(this.breathRow, show);
+      setVisible(this.swimHintEl, state.inWater);
+    } else if (show) {
+      setVisible(this.swimHintEl, state.inWater);
+    }
+    const pct = Math.round(clamp01(state.breath) * 100);
+    if (pct !== this.lastBreathPct) {
+      this.lastBreathPct = pct;
+      this.breathFill.style.transform = `scaleX(${pct / 100})`;
+      setText(this.breathText, `${pct}%`);
+      toggleClass(this.breathRow, 'low', pct <= 25);
+      toggleClass(this.underwaterEl, 'low', pct <= 25);
+    }
+    if (state.underwater !== this.lastUnderwater) {
+      this.lastUnderwater = state.underwater;
+      toggleClass(this.underwaterEl, 'active', state.underwater);
+    }
   }
 
   dispose(): void {
     for (const off of this.offs) off();
+    this.hitFlashEl.remove();
+    this.underwaterEl.remove();
     this.el.remove();
   }
 }

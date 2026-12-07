@@ -8,6 +8,7 @@ import './title-screen.css';
 export interface TitleActions {
   newGame(): void;
   continueGame(): void;
+  onlineMode(): void;
 }
 
 /**
@@ -26,19 +27,21 @@ export class TitleScreen implements UiComponent {
   ) {
     this.el = el('div', 'title');
     this.el.hidden = true;
-    this.el.append(el('div', 'title-logo', 'Leonida'), el('div', 'title-sub', 'Vice City, Leonida'));
+    this.el.append(el('div', 'title-logo', '罪恶海岸 Online'), el('div', 'title-sub', 'VICE COAST ONLINE · 开放世界联机沙盒'));
     const buttons = el('div', 'title-buttons');
-    const newGame = el('button', 'menu-button', 'New Game');
+    const newGame = el('button', 'menu-button', '开始新游戏');
     newGame.addEventListener('click', () => actions.newGame());
-    this.continueButton = el('button', 'menu-button', 'Continue');
+    this.continueButton = el('button', 'menu-button', '继续游戏');
     this.continueButton.addEventListener('click', () => actions.continueGame());
-    buttons.append(newGame, this.continueButton);
-    this.nav.setItems([newGame, this.continueButton]);
+    const onlineBtn = el('button', 'menu-button', '在线联机模式');
+    onlineBtn.addEventListener('click', () => actions.onlineMode());
+    buttons.append(newGame, this.continueButton, onlineBtn);
+    this.nav.setItems([newGame, this.continueButton, onlineBtn]);
     this.nav.onMove = () => game.audio.play('ui.blip', { volume: 0.5 });
     const footer = el('div', 'title-footer');
     const left = el('span');
-    left.append(key('W A S D'), 'Move  ', key('Mouse'), 'Look  ', key('F'), 'Enter vehicle  ', key('M'), 'Map  ', key('Esc'), 'Pause');
-    footer.append(left, el('span', undefined, 'Non-commercial fan project'));
+    left.append(key('W A S D'), '移动  ', key('F'), '上/下车  ', key('O'), '联机大厅  ', key('T'), '聊天  ', key('M'), '地图  ', key('Esc'), '暂停');
+    footer.append(left, el('span', undefined, 'WebGL 开放世界'));
     this.el.append(buttons, footer);
   }
 

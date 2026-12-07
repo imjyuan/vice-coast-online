@@ -1,9 +1,16 @@
 import { defineConfig } from 'vitest/config';
+import { multiplayerVitePlugin } from './server/wsRelay';
 
 export default defineConfig({
   base: './',
+  plugins: [multiplayerVitePlugin()],
   server: {
-    host: '127.0.0.1',
+    host: true,
+    allowedHosts: true,
+  },
+  preview: {
+    host: true,
+    allowedHosts: true,
   },
   build: {
     target: 'esnext',

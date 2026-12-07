@@ -37,23 +37,23 @@ export function splash(s: Synth, big: boolean): void {
 type FootId = Extract<SoundId, `footstep.${string}` | `player.${string}` | `water.${string}`>;
 
 export const FOOTSTEP_RECIPES: Record<FootId, Recipe> = {
-  'footstep.concrete': step({ filter: 'bandpass', freq: 2200, q: 1, dur: 0.05, vol: 0.5, thumpHz: 140 }),
-  'footstep.asphalt': step({ filter: 'bandpass', freq: 1700, q: 1, dur: 0.06, vol: 0.45, thumpHz: 130 }),
-  'footstep.grass': step({ kind: 'pink', filter: 'lowpass', freq: 900, q: 0.8, dur: 0.09, vol: 0.4 }),
-  'footstep.sand': step({ kind: 'pink', filter: 'lowpass', freq: 1200, q: 0.7, dur: 0.1, vol: 0.4 }),
-  'footstep.dirt': step({ kind: 'pink', filter: 'lowpass', freq: 700, q: 0.8, dur: 0.09, vol: 0.45, thumpHz: 100 }),
-  'footstep.wood': step({ filter: 'bandpass', freq: 600, q: 2.5, dur: 0.08, vol: 0.5, thumpHz: 170 }),
-  'footstep.metal': step({ filter: 'bandpass', freq: 1400, q: 1.5, dur: 0.06, vol: 0.45, thumpHz: 120, ring: 1900 }),
+  'footstep.concrete': step({ kind: 'pink', filter: 'lowpass', freq: 650, q: 0.7, dur: 0.045, vol: 0.20, thumpHz: 110 }),
+  'footstep.asphalt': step({ kind: 'pink', filter: 'lowpass', freq: 580, q: 0.7, dur: 0.05, vol: 0.18, thumpHz: 100 }),
+  'footstep.grass': step({ kind: 'pink', filter: 'lowpass', freq: 480, q: 0.6, dur: 0.08, vol: 0.18 }),
+  'footstep.sand': step({ kind: 'brown', filter: 'lowpass', freq: 520, q: 0.6, dur: 0.09, vol: 0.22 }),
+  'footstep.dirt': step({ kind: 'pink', filter: 'lowpass', freq: 450, q: 0.7, dur: 0.08, vol: 0.20, thumpHz: 90 }),
+  'footstep.wood': step({ kind: 'pink', filter: 'lowpass', freq: 420, q: 1.2, dur: 0.06, vol: 0.22, thumpHz: 135 }),
+  'footstep.metal': step({ kind: 'pink', filter: 'bandpass', freq: 720, q: 1.0, dur: 0.05, vol: 0.18, thumpHz: 105, ring: 950 }),
   'footstep.water': {
     build: (s) => {
-      s.noiseBurst({ dur: 0.14, vol: 0.4, filter: 'lowpass', freq: 600, freqTo: 3000, q: 0.8, attack: 0.005 });
-      s.thump(s.t, 110, 70, 0.1, 0.2);
+      s.noiseBurst({ kind: 'pink', dur: 0.14, vol: 0.20, filter: 'lowpass', freq: 450, freqTo: 1200, q: 0.7, attack: 0.008 });
+      s.thump(s.t, 95, 60, 0.09, 0.15);
     },
   },
   'player.jump': {
     build: (s) => {
-      s.whoosh(s.t, 300, 1200, 0.2, 0.25);
-      s.noiseBurst({ dur: 0.05, vol: 0.2, filter: 'bandpass', freq: 1800, q: 1 });
+      s.thump(s.t, 110, 65, 0.09, 0.16);
+      s.noiseBurst({ kind: 'pink', dur: 0.10, vol: 0.10, filter: 'lowpass', freq: 420, freqTo: 780, q: 0.6, attack: 0.01 });
     },
   },
   'player.land': {

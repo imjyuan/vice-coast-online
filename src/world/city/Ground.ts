@@ -19,9 +19,7 @@ export interface GroundOptions {
 
 /** Land rectangles in world space; everything outside them is water. */
 export const LAND_RECTS: { rect: Rect; kind: 'mainland' | 'island' | 'swamp' }[] = [
-  { rect: W.mainland, kind: 'mainland' },
   { rect: W.island, kind: 'island' },
-  { rect: W.swamp, kind: 'swamp' },
 ];
 
 export function isOnLand(x: number, z: number): boolean {

@@ -1,15 +1,14 @@
-import { BufferAttribute, Group, Mesh, PlaneGeometry } from 'three';
+import { Box3, BufferAttribute, Group, Mesh, PlaneGeometry, PointLight, Vector3 } from 'three';
 import { Config } from '../../core/Config';
 import type { Random } from '../../core/Random';
 import { DISTRICT_BY_ID } from '../../data/districts';
 import { addBuilding, solidBox, type BuildContext, type Lot } from '../../gfx/BuildingBuilder';
+import { cloneModelScene, cloneScaledToHeight, getMergedPropGeometry } from '../../gfx/ModelAssets';
 import type { CityMaterials } from '../../gfx/Materials';
-import type { Physics } from '../../physics/Physics';
+import { Groups, type Physics } from '../../physics/Physics';
 import type { Props } from '../Props';
 import type { RoadGraph } from '../RoadGraph';
-import { SWAMP_POOLS } from '../Water';
 import type { ChunkBatches } from './ChunkBatches';
-import { isOnLand } from './Ground';
 import type { StaticEntities } from './StaticEntities';
 
 const W = Config.world;
@@ -38,10 +37,8 @@ export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; b
   let buildings = 0;
 
   beach();
+  villaPlaza();
   bayfront();
-  docks();
-  swamp();
-  trailerPark();
   streetFurniture();
   return { meshes, buildings };
 
@@ -60,21 +57,42 @@ export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; b
     parent.add(sand);
     meshes.push(sand);
 
-    // Boardwalk: raised planks between Ocean Drive's sidewalk and the sand.
+    // Boardwalk: low coastal planks between Ocean Drive's sidewalk and the sand (vehicles can cross freely onto the beach).
     for (let z = W.island.z0 + 10; z < W.island.z1 - 10; z += 40) {
       const len = Math.min(40, W.island.z1 - 10 - z);
-      batches.layer(874, z + len / 2, 'planks').addBox(874, 0.2, z + len / 2, 8, 0.4, len, 0xa57a4e, { uvScale: 4, topColor: 0xb8895a });
-      physics.addStaticCuboid({ x: 874, y: 0.2, z: z + len / 2 }, { x: 4, y: 0.2, z: len / 2 }, { entity: entities.wood });
+      batches.layer(874, z + len / 2, 'planks').addBox(874, 0.06, z + len / 2, 8, 0.12, len, 0xa57a4e, { uvScale: 4, topColor: 0xb8895a });
+      physics.addStaticCuboid(
+        { x: 874, y: 0.06, z: z + len / 2 },
+        { x: 4, y: 0.06, z: len / 2 },
+        { entity: entities.wood, filter: Groups.ALL & ~Groups.VEHICLE },
+      );
     }
     for (let z = W.island.z0 + 20; z < W.island.z1 - 10; z += 14) {
-      props.add('palm', 871 + rng.range(-0.5, 0.5), 0.4, z + rng.range(-3, 3), rng.range(0, 6.28), rng.range(0.85, 1.15));
-      if (rng.chance(0.35)) props.add('bench', 877, 0.4, z + 5, Math.PI / 2);
+      props.add('palm', 871 + rng.range(-0.5, 0.5), 0.12, z + rng.range(-3, 3), rng.range(0, 6.28), rng.range(0.85, 1.15));
+      if (rng.chance(0.35)) props.add('bench', 877, 0.12, z + 5, Math.PI / 2);
     }
     for (let z = W.island.z0 + 70; z < W.island.z1 - 40; z += 150) props.add('lifeguard', 915, 0.03, z, Math.PI / 2);
-    const umbrellaColors = [0xff4fa3, 0x35e6ff, 0xffd23f, 0xffffff, 0xff7a3a];
+    // Hero lifeguard tower right near the Vice Beach spawn plaza.
+    props.add('lifeguard', 915, 0.03, 25, Math.PI / 2);
+    // Coastal scooter parked near the beach spawn (matches reference video).
+    for (const [sx, sz, rot] of [
+      [904.5, 30, -0.35],
+      [848.0, 56, 1.4],
+    ] as const) {
+      const scooter = cloneModelScene('scooter');
+      if (scooter) {
+        scooter.position.set(sx, 0.03, sz);
+        scooter.rotation.y = rot;
+        scooter.updateMatrixWorld(true);
+        parent.add(scooter);
+        physics.addStaticCuboid({ x: sx, y: 0.55, z: sz }, { x: 0.4, y: 0.5, z: 0.9 }, { entity: entities.metalProp, rotationY: rot });
+      }
+    }
+    const hasCustomUmbrella = Boolean(getMergedPropGeometry('umbrella'));
+    const umbrellaColors = hasCustomUmbrella ? [0xffffff] : [0xff4fa3, 0x35e6ff, 0xffd23f, 0xffffff, 0xff7a3a];
     for (let i = 0; i < 90; i++) {
       const z = rng.range(W.island.z0 + 20, W.island.z1 - 20);
-      props.add('umbrella', rng.range(884, 926), 0.03, z, 0, rng.range(0.8, 1.1), rng.pick(umbrellaColors));
+      props.add('umbrella', rng.range(884, 926), 0.03, z, rng.range(0, 6.28), rng.range(0.85, 1.1), rng.pick(umbrellaColors));
     }
 
     // Pier at z = 0 running east into the ocean on piles, with railings and a pavilion.
@@ -99,12 +117,158 @@ export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; b
     // Ramp from the boardwalk up onto the pier deck.
     pierBatch.addBox(880, 0.8, 0, 6, 0.2, 9, 0xa57a4e, { topColor: 0xb8895a });
     physics.addStaticCuboid({ x: 880, y: 0.75, z: 0 }, { x: 3.2, y: 0.12, z: 4.5 }, { entity: entities.wood, rotation: pitchQuat(-0.2) });
+
+    // Crosswalk stripes across Ocean Drive (x = 860) connecting the Villa Plaza to the boardwalk.
+    const crossBatch = batches.layer(860, 50, 'flat');
+    for (const cz of [14, 50, 86]) {
+      for (let sx = -4; sx <= 4; sx += 1.6) {
+        crossBatch.addBox(860 + sx, 0.03, cz, 0.7, 0.02, 3.2, 0xf2f0e8);
+      }
+    }
+  }
+
+  function villaPlaza(): void {
+    // Reserved Ocean Drive block (x: 760..860, z: 0..100) — coastal plaza + enterable 2-story Villa.
+    batches.layer(810, 50, 'concrete').addQuad(770, 10, 850, 90, LOT_Y, 0xdfd8c8, 10);
+    physics.addStaticCuboid(
+      { x: 810, y: LOT_Y - 0.15, z: 50 },
+      { x: 40, y: 0.15, z: 40 },
+      { entity: entities.sidewalk, filter: Groups.ALL & ~Groups.VEHICLE },
+    );
+
+    // Palm-lined courtyard & café seating along Ocean Drive & the boardwalk.
+    for (const pz of [16, 30, 70, 84]) {
+      props.add('palm', 847, LOT_Y, pz, rng.range(0, 6.28), 1.0);
+    }
+    for (const cz of [24, 38, 62, 76]) {
+      props.add('cafeSet', 847.5, LOT_Y, cz, Math.PI / 2);
+    }
+    for (const bz of [20, 40, 60, 80]) {
+      props.add('cafeSet', 874.5, 0.12, bz, 0);
+    }
+
+    // Enterable 2-story Beachfront Villa at (834, 0.05, 50) facing +X toward Ocean Drive & Vice Beach.
+    const vx = 834;
+    const vy = 0.05;
+    const vz = 50;
+    const villa = cloneModelScene('beach_villa');
+    if (villa) {
+      villa.position.set(vx, vy, vz);
+      villa.updateMatrixWorld(true);
+      parent.add(villa);
+    }
+
+    const boxCol = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, entity = entities.building): void => {
+      physics.addStaticCuboid(
+        { x: (x0 + x1) * 0.5, y: (y0 + y1) * 0.5, z: (z0 + z1) * 0.5 },
+        { x: Math.abs(x1 - x0) * 0.5, y: Math.abs(y1 - y0) * 0.5, z: Math.abs(z1 - z0) * 0.5 },
+        { entity },
+      );
+    };
+
+    // 1F floor & entrance patio
+    boxCol(vx - 10, vx + 12.8, vy - 0.2, vy + 0.05, vz - 9, vz + 9, entities.sidewalk);
+    // 2F floor (split around stairwell x: vx-5.0..vx+4.2, z: vz-8.6..vz-5.4)
+    boxCol(vx - 10, vx + 10, vy + 3.85, vy + 4.05, vz - 5.4, vz + 9);
+    boxCol(vx - 10, vx - 5.0, vy + 3.85, vy + 4.05, vz - 9, vz - 5.4);
+    boxCol(vx + 4.2, vx + 10, vy + 3.85, vy + 4.05, vz - 9, vz - 5.4);
+    // 2F Ocean-View Balcony
+    boxCol(vx + 10, vx + 13.2, vy + 3.85, vy + 4.05, vz - 8.8, vz + 8.8);
+    // Roof slab
+    boxCol(vx - 10.4, vx + 13.6, vy + 7.8, vy + 8.55, vz - 9.4, vz + 9.4);
+
+    // Exterior walls (leaving 4m open doorway at z: vz-2..vz+2 on 1F & 2F)
+    boxCol(vx - 10.0, vx - 9.6, vy, vy + 7.8, vz - 9.0, vz + 9.0); // Back wall
+    boxCol(vx - 9.6, vx + 10.0, vy, vy + 7.8, vz + 8.6, vz + 9.0); // South wall
+    boxCol(vx - 9.6, vx + 10.0, vy, vy + 7.8, vz - 9.0, vz - 8.6); // North wall
+    boxCol(vx + 9.6, vx + 10.0, vy, vy + 7.8, vz - 8.6, vz - 2.0); // Front north half
+    boxCol(vx + 9.6, vx + 10.0, vy, vy + 7.8, vz + 2.0, vz + 8.6); // Front south half
+    // Balcony railings (prevent falling off 2F balcony)
+    boxCol(vx + 13.0, vx + 13.2, vy + 4.05, vy + 5.1, vz - 8.8, vz + 8.8);
+    boxCol(vx + 10.0, vx + 13.2, vy + 4.05, vy + 5.1, vz + 8.6, vz + 8.8);
+    boxCol(vx + 10.0, vx + 13.2, vy + 4.05, vy + 5.1, vz - 8.8, vz - 8.6);
+
+    // Walkable sloped staircase ramp aligned to step nosings (x: vx+4.2 -> vx-5.4, y: vy+0.2 -> vy+4.15)
+    const rollAngle = -Math.atan2(4.0, 9.0);
+    physics.addStaticCuboid(
+      { x: vx - 0.7, y: vy + 2.15, z: vz - 7.0 },
+      { x: 5.2, y: 0.16, z: 1.45 },
+      { entity: entities.wood, rotation: { x: 0, y: 0, z: Math.sin(rollAngle / 2), w: Math.cos(rollAngle / 2) } },
+    );
+    // Upper stairwell side guard rail (south side only — top exit at vx-5.0 is completely open!)
+    boxCol(vx - 5.0, vx + 4.2, vy + 4.05, vy + 5.0, vz - 5.45, vz - 5.35);
+
+    // Warm, soft interior lighting + interior decorative rugs, plants, paintings & balcony chairs
+    const light1F = new PointLight(0xffcfa0, 2.5, 20, 1.5);
+    light1F.position.set(vx, vy + 3.2, vz + 1.0);
+    const light2F = new PointLight(0xffdcb8, 2.2, 20, 1.5);
+    light2F.position.set(vx + 1.0, vy + 7.0, vz + 1.0);
+    parent.add(light1F, light2F);
+
+    const decor = batches.layer(vx, vz, 'flat');
+    // 1F & 2F woven area rugs
+    decor.addBox(vx + 1.2, vy + 0.06, vz + 4.5, 4.8, 0.04, 4.6, 0x2f6d78);
+    decor.addBox(vx + 2.0, vy + 4.06, vz + 4.0, 4.4, 0.04, 4.4, 0x3b7a82);
+    // Framed wall art on back wall (1F & 2F)
+    for (const [py, pz] of [
+      [vy + 2.1, vz + 3.5],
+      [vy + 2.1, vz - 2.5],
+      [vy + 5.9, vz + 2.0],
+      [vy + 5.9, vz - 3.0],
+    ]) {
+      decor.addBox(vx - 9.52, py, pz, 0.08, 1.4, 2.2, 0x5c3c24);
+      decor.addBox(vx - 9.46, py, pz, 0.04, 1.1, 1.9, 0xf27457);
+    }
+    // Potted indoor plants (1F & 2F corners)
+    for (const [px, py, pz] of [
+      [vx + 8.4, vy + 0.05, vz + 7.4],
+      [vx + 8.4, vy + 0.05, vz - 7.4],
+      [vx - 8.4, vy + 0.05, vz + 7.6],
+      [vx + 8.4, vy + 4.05, vz + 7.4],
+      [vx - 8.4, vy + 4.05, vz - 3.6],
+    ]) {
+      decor.addBox(px, py + 0.25, pz, 0.5, 0.5, 0.5, 0x7c5338);
+      decor.addBox(px, py + 0.85, pz, 0.85, 0.75, 0.85, 0x2d7a36);
+    }
+    // 2F Ocean-view balcony lounge chairs
+    for (const bz of [vz - 5.5, vz + 5.5]) {
+      decor.addBox(vx + 11.6, vy + 4.25, bz, 1.2, 0.36, 1.0, 0x7c5338);
+      decor.addBox(vx + 11.6, vy + 4.48, bz, 1.0, 0.10, 0.9, 0xf26b80);
+      decor.addBox(vx + 11.1, vy + 4.75, bz, 0.22, 0.5, 0.9, 0xf26b80);
+    }
+
+    // High-detail Three.js open-source interior props inside the Villa (SheenChair, BoomBox)
+    const placeVillaProp = (key: 'decor_chair' | 'decor_boombox', h: number, px: number, py: number, pz: number, rotY = 0): void => {
+      const m = cloneScaledToHeight(key, h);
+      if (!m) return;
+      m.position.set(px, py, pz);
+      m.rotation.y = rotY;
+      m.updateMatrixWorld(true);
+      parent.add(m);
+      if (key === 'decor_chair') {
+        physics.addStaticCuboid({ x: px, y: py + h * 0.5, z: pz }, { x: 0.45, y: h * 0.5, z: 0.45 }, { entity: entities.wood });
+      }
+    };
+    // 1F DJ BoomBox + Living room SheenChairs
+    placeVillaProp('decor_boombox', 0.42, vx - 7.5, vy + 1.10, vz - 1.8, Math.PI / 2);
+    placeVillaProp('decor_chair', 0.92, vx + 3.6, vy + 0.05, vz + 2.8, -Math.PI * 0.75);
+    placeVillaProp('decor_chair', 0.92, vx + 3.6, vy + 0.05, vz + 5.6, -Math.PI * 0.25);
+    // 2F VIP Lounge SheenChairs
+    placeVillaProp('decor_chair', 0.92, vx + 4.2, vy + 4.05, vz + 2.6, -Math.PI * 0.75);
+    placeVillaProp('decor_chair', 0.92, vx + 4.2, vy + 4.05, vz + 4.8, -Math.PI * 0.25);
+
+    // Interior furniture colliders
+    boxCol(vx - 6.5, vx - 4.5, vy + 0.05, vy + 1.25, vz + 1.8, vz + 7.2, entities.wood); // 1F Bar
+    boxCol(vx - 8.2, vx - 6.8, vy + 0.05, vy + 1.25, vz - 3.4, vz - 0.2, entities.metalProp); // 1F DJ Deck
+    boxCol(vx - 0.5, vx + 2.5, vy + 0.05, vy + 0.95, vz + 5.2, vz + 6.2, entities.prop); // 1F Sofa
+    boxCol(vx + 0.5, vx + 3.5, vy + 4.05, vy + 4.95, vz + 4.5, vz + 5.5, entities.prop); // 2F Sofa
+    boxCol(vx - 8.6, vx - 7.2, vy + 4.05, vy + 5.25, vz + 5.1, vz + 6.5, entities.metalProp); // 2F Safe
   }
 
   function bayfront(): void {
     // Hotels between the bay shore (x 500) and Bay Road (x 560), facing east onto the road.
     const d = DISTRICT_BY_ID.viceBeach;
-    for (let z = -600; z < 600; z += 100) {
+    for (let z = -400; z < 400; z += 100) {
       const lot: Lot = { x0: 506, x1: 550, z0: z + 10, z1: z + 100 - 10, facing: 'E', district: d };
       // Split the 80 m block face into two hotel lots.
       for (const [a, b] of [
@@ -112,139 +276,31 @@ export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; b
         [lot.z1 - 38, lot.z1],
       ]) {
         batches.layer(528, (a + b) / 2, 'concrete').addQuad(lot.x0, a, lot.x1, b, LOT_Y, d.lotColor, 8);
-        if (addBuilding(ctx, { ...lot, z0: a, z1: b }, 'artDeco', rng)) buildings++;
+        const heroHotel = z === 0 || z === -100 ? cloneModelScene('beach_hotel') : null;
+        if (heroHotel) {
+          heroHotel.position.set(528, LOT_Y, (a + b) / 2);
+          heroHotel.updateMatrixWorld(true);
+          parent.add(heroHotel);
+          const hBox = new Box3().setFromObject(heroHotel);
+          const hSize = new Vector3();
+          const hCenter = new Vector3();
+          hBox.getSize(hSize);
+          hBox.getCenter(hCenter);
+          physics.addStaticCuboid(
+            { x: hCenter.x, y: hCenter.y, z: hCenter.z },
+            { x: Math.max(1, hSize.x * 0.5), y: Math.max(1, hSize.y * 0.5), z: Math.max(1, hSize.z * 0.5) },
+            { entity: entities.building },
+          );
+          buildings++;
+        } else if (addBuilding(ctx, { ...lot, z0: a, z1: b }, 'artDeco', rng)) {
+          buildings++;
+        }
       }
       props.add('palm', 552, LOT_Y, z + 50, rng.range(0, 6.28));
     }
     // Seawall along the whole west shore of the island.
     batches.layer(502, 0, 'concrete').addBox(502, 0.3, 0, 4, 0.6, W.island.z1 - W.island.z0, 0x9a9a92, { uvScale: 8, topColor: 0xb0b0a8 });
     physics.addStaticCuboid({ x: 502, y: 0.3, z: 0 }, { x: 2, y: 0.3, z: (W.island.z1 - W.island.z0) / 2 }, { entity: entities.sidewalk });
-  }
-
-  function docks(): void {
-    // Gantry cranes along the southern quay.
-    for (const x of [-660, -520, -380]) crane(x, 880);
-    // Quay slab and bollards along the south shore of the mainland.
-    batches.layer(-400, 890, 'concrete').addQuad(-760, 862, -140, 900, LOT_Y, 0x7a7a76, 8);
-    for (let x = -740; x < -160; x += 25) props.add('bollard', x, LOT_Y, 897, 0);
-    // Marina: two piers with moored boats south of the marina office.
-    for (const px of [-125, -55]) {
-      const z0 = 892;
-      const z1 = 955;
-      const pb = batches.layer(px, (z0 + z1) / 2, 'planks');
-      pb.addBox(px, 0.7, (z0 + z1) / 2, 4, 0.3, z1 - z0, 0xa57a4e, { uvScale: 4, topColor: 0xb8895a });
-      physics.addStaticCuboid({ x: px, y: 0.7, z: (z0 + z1) / 2 }, { x: 2, y: 0.15, z: (z1 - z0) / 2 }, { entity: entities.wood });
-      for (let z = z0 + 8; z < z1 - 6; z += 12) {
-        for (const s of [-1, 1]) {
-          if (rng.chance(0.3)) continue;
-          boat(px + s * 5.5, z, rng);
-        }
-      }
-    }
-    for (let x = -140; x < -30; x += 12) props.add('bollard', x, LOT_Y, 889, 0);
-  }
-
-  function crane(x: number, z: number): void {
-    const legH = 26;
-    const span = 34;
-    const color = 0xd9a52c;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) solidBox(ctx, 'flat', x + sx * 6, LOT_Y, z + sz * 9, 1.4, legH, 1.4, color, rng, { topColor: color });
-    for (const sz of [-1, 1]) solidBox(ctx, 'flat', x, LOT_Y + legH, z + sz * 9, span, 2.2, 1.6, color, rng, { collide: false, topColor: color });
-    solidBox(ctx, 'flat', x + 6, LOT_Y + legH - 3.5, z, 4, 3, 4, 0x3a3f46, rng, { collide: false, topColor: 0x3a3f46 });
-    solidBox(ctx, 'flat', x, LOT_Y + legH + 2.2, z, span * 0.9, 0.8, 0.8, 0xbfc4cc, rng, { collide: false, topColor: 0xff3030 });
-  }
-
-  function boat(x: number, z: number, r: Random): void {
-    const hull = r.pick([0xffffff, 0xf0f0f0, 0x2b4c8f, 0xd94a4a]);
-    const batch = batches.layer(x, z, 'flat');
-    batch.addBox(x, 0.1, z, 3.2, 1.0, 8.5, hull, { topColor: 0xe8e0d0 });
-    batch.addBox(x, 0.9, z - 1, 2.4, 1.2, 3.0, 0xf5f5f5, { topColor: 0xd8d8d8 });
-    batch.addBox(x, 1.6, z - 1, 2.2, 0.6, 2.2, 0x35e6ff, { topColor: 0xffffff });
-    physics.addStaticCuboid({ x, y: 0.4, z }, { x: 1.6, y: 0.6, z: 4.25 }, { entity: entities.wood });
-  }
-
-  function swamp(): void {
-    const d = DISTRICT_BY_ID.grassrivers;
-    // Reeds and cypress around every pool, shacks along the dirt roads.
-    for (const pool of SWAMP_POOLS) {
-      const perimeter = 2 * (pool.x1 - pool.x0 + pool.z1 - pool.z0);
-      const n = Math.floor(perimeter / 4);
-      for (let i = 0; i < n; i++) {
-        const t = rng.next();
-        const edge = rng.int(0, 3);
-        const x = edge < 2 ? pool.x0 + t * (pool.x1 - pool.x0) : edge === 2 ? pool.x0 : pool.x1;
-        const z = edge >= 2 ? pool.z0 + t * (pool.z1 - pool.z0) : edge === 0 ? pool.z0 : pool.z1;
-        const jitter = rng.range(-1.5, 2.5);
-        const px = x + (edge === 2 ? -jitter : edge === 3 ? jitter : rng.range(-1, 1));
-        const pz = z + (edge === 0 ? -jitter : edge === 1 ? jitter : rng.range(-1, 1));
-        if (!isOnLand(px, pz)) continue;
-        props.add('reeds', px, 0.05, pz, rng.range(0, 6.28), rng.range(0.8, 1.3));
-      }
-      for (let i = 0; i < 4; i++) {
-        const px = rng.chance(0.5) ? pool.x0 - rng.range(4, 12) : pool.x1 + rng.range(4, 12);
-        const pz = rng.range(pool.z0, pool.z1);
-        if (px > -808 || !isOnLand(px, pz) || nearRoad(px, pz, 8)) continue;
-        props.add('cypress', px, 0.03, pz, rng.range(0, 6.28), rng.range(0.8, 1.2));
-      }
-    }
-    for (const line of [
-      { z: -600, x0: -900, x1: -770 },
-      { z: -200, x0: -960, x1: -770 },
-      { z: 300, x0: -960, x1: -770 },
-    ]) {
-      for (let x = line.x0 + 15; x < line.x1 - 10; x += rng.range(28, 44)) {
-        const side = rng.sign();
-        const z0 = line.z + side * 8;
-        const z1 = line.z + side * 20;
-        const lot: Lot = { x0: x - 5, x1: x + 5, z0: Math.min(z0, z1), z1: Math.max(z0, z1), facing: side > 0 ? 'N' : 'S', district: d };
-        if (inPool(lot.x0, lot.z0) || inPool(lot.x1, lot.z1)) continue;
-        if (addBuilding(ctx, lot, 'swamp', rng)) buildings++;
-      }
-    }
-    // Airboat dock at the end of Airboat Road, and scattered trees along the highway verge.
-    const dockBatch = batches.layer(-975, -200, 'planks');
-    dockBatch.addBox(-975, 0.35, -200, 26, 0.3, 5, 0xa57a4e, { uvScale: 4, topColor: 0xb8895a });
-    physics.addStaticCuboid({ x: -975, y: 0.35, z: -200 }, { x: 13, y: 0.15, z: 2.5 }, { entity: entities.wood });
-    for (let i = 0; i < 60; i++) {
-      const x = rng.range(-995, -810);
-      const z = rng.range(-880, 880);
-      if (inPool(x, z) || nearRoad(x, z, 7) || !isOnLand(x, z)) continue;
-      props.add(rng.chance(0.6) ? 'cypress' : 'reeds', x, 0.03, z, rng.range(0, 6.28), rng.range(0.7, 1.2));
-    }
-  }
-
-  function inPool(x: number, z: number): boolean {
-    return SWAMP_POOLS.some((p) => x >= p.x0 - 2 && x <= p.x1 + 2 && z >= p.z0 - 2 && z <= p.z1 + 2);
-  }
-
-  function nearRoad(x: number, z: number, margin: number): boolean {
-    const lane = graph.nearestLanePoint({ x, y: 0, z });
-    if (!lane) return false;
-    return Math.hypot(lane.point.x - x, lane.point.z - z) < lane.edge.width / 2 + margin;
-  }
-
-  function trailerPark(): void {
-    // Reserved block in Port Gellhorn: rows of trailers on gravel with a few trees.
-    const x0 = -590;
-    const x1 = -410;
-    const z0 = -650;
-    const z1 = -540;
-    batches.layer(-500, -595, 'concrete').addQuad(x0, z0, x1, z1, LOT_Y + 0.01, 0x9a9484, 8);
-    const colors = [0xf4f0e6, 0xd9d3c3, 0xb8c9d9, 0xe0e6dc, 0xd4b896, 0xc9c0a8];
-    for (let z = z0 + 12; z < z1 - 8; z += 22) {
-      for (let x = x0 + 10; x < x1 - 8; x += 16) {
-        if (rng.chance(0.2)) continue;
-        const c = rng.pick(colors);
-        const rot = rng.range(-0.15, 0.15);
-        const batch = batches.layer(x, z, 'flat');
-        batch.addBox(x, LOT_Y + 0.4, z, 3.2, 0.8, 10, 0x555555, { rotationY: rot });
-        batch.addBox(x, LOT_Y + 2.0, z, 3.4, 2.4, 10.5, c, { rotationY: rot, topColor: 0x8a8a8a });
-        batch.addBox(x + 1.75, LOT_Y + 1.2, z + 2, 0.06, 1.8, 0.9, 0x2a2a33, { rotationY: rot });
-        physics.addStaticCuboid({ x, y: LOT_Y + 1.6, z }, { x: 1.7, y: 1.6, z: 5.25 }, { entity: entities.metalProp, rotationY: rot });
-        if (rng.chance(0.4)) props.add('dumpster', x + 3, LOT_Y, z - 6, rng.range(0, 6.28));
-      }
-    }
-    for (let i = 0; i < 8; i++) props.add('cypress', rng.range(x0 + 4, x1 - 4), LOT_Y, rng.range(z0 + 2, z1 - 2), rng.range(0, 6.28), 0.7);
   }
 
   function streetFurniture(): void {

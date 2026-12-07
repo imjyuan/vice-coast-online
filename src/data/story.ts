@@ -15,10 +15,10 @@ export interface ContactDef {
 }
 
 export const CONTACTS: Record<ContactId, ContactDef> = {
-  jason: { id: 'jason', name: 'Jason', landmarkId: 'safehouse', doorOffset: 6 },
-  manny: { id: 'manny', name: 'Manny Ochoa', landmarkId: 'chop_shop', doorOffset: 7 },
-  ray: { id: 'ray', name: 'Ray Tillman', landmarkId: 'waffle_hut', doorOffset: 6 },
-  dominic: { id: 'dominic', name: 'Dominic Reyes', landmarkId: 'casino', doorOffset: 7 },
+  jason: { id: 'jason', name: '杰森', landmarkId: 'safehouse', doorOffset: 6 },
+  manny: { id: 'manny', name: '曼尼·奥乔亚', landmarkId: 'chop_shop', doorOffset: 7 },
+  ray: { id: 'ray', name: '雷·蒂尔曼', landmarkId: 'waffle_hut', doorOffset: 6 },
+  dominic: { id: 'dominic', name: '多米尼克·雷耶斯', landmarkId: 'casino', doorOffset: 7 },
 };
 
 export interface StoryMissionDef {
@@ -37,16 +37,16 @@ export interface StoryMissionDef {
 }
 
 export const STORY_MISSIONS: readonly StoryMissionDef[] = [
-  { id: 'm1', name: 'Release', contact: 'jason', markerLandmarkId: 'prison', markerOffset: 8, reward: 500, repeatable: false, blurb: 'Lucia walks free. Jason is waiting.' },
-  { id: 'm2', name: 'Gas Money', contact: 'jason', unlockedAfter: 'm1', reward: 300, repeatable: false, blurb: "We're broke. The Gellhorn gas station isn't." },
-  { id: 'm3', name: 'Repo', contact: 'manny', unlockedAfter: 'm2', reward: 1500, repeatable: false, blurb: 'A sports coupe at a Vice Beach hotel has a new owner.' },
-  { id: 'm4', name: 'Bad Debt', contact: 'manny', unlockedAfter: 'm3', reward: 800, repeatable: false, blurb: 'A debtor in Little Habana owes Manny. Collect.' },
-  { id: 'm5', name: 'Mud Club', contact: 'ray', unlockedAfter: 'm4', reward: 2000, repeatable: false, blurb: 'Run a package out to the Gator Pit in Grassrivers.' },
-  { id: 'm6', name: 'High Roller', contact: 'dominic', unlockedAfter: 'm5', reward: 2500, repeatable: false, blurb: 'Meet the inside man at Leonida Palms. Win big.' },
-  { id: 'm7', name: 'Heat', contact: 'dominic', unlockedAfter: 'm6', reward: 1000, repeatable: false, blurb: 'Find out how hard VCPD really hits back.' },
-  { id: 'm8', name: 'The Score', contact: 'jason', unlockedAfter: 'm7', reward: 25000, repeatable: false, blurb: 'Vice Rocks Jewelers. Jason. One shot.' },
-  { id: 'job_chopshop', name: 'Wanted Wheels', contact: 'manny', unlockedAfter: 'm8', reward: 3000, repeatable: true, blurb: "Bring Manny today's wanted ride." },
-  { id: 'job_robbery', name: 'Register Run', contact: 'ray', unlockedAfter: 'm8', reward: 500, repeatable: true, blurb: 'Knock over any store and get away clean.' },
+  { id: 'm1', name: '重获自由', contact: 'jason', markerLandmarkId: 'prison', markerOffset: 8, reward: 500, repeatable: false, blurb: '露西娅出狱，杰森在门外接应。' },
+  { id: 'm2', name: '油钱危机', contact: 'jason', unlockedAfter: 'm1', reward: 300, repeatable: false, blurb: '身无分文，但加油站收银台里可有不少。' },
+  { id: 'm3', name: '海滩收车', contact: 'manny', unlockedAfter: 'm2', reward: 1500, repeatable: false, blurb: '海滩酒店停车场有辆跑车需要换个主人。' },
+  { id: 'm4', name: '追讨坏账', contact: 'manny', unlockedAfter: 'm3', reward: 800, repeatable: false, blurb: '城区有人欠了曼尼钱，去帮他讨回来。' },
+  { id: 'm5', name: '暗夜快递', contact: 'ray', unlockedAfter: 'm4', reward: 2000, repeatable: false, blurb: '把重要包裹送到海岸沙滩俱乐部。' },
+  { id: 'm6', name: '豪赌之夜', contact: 'dominic', unlockedAfter: 'm5', reward: 2500, repeatable: false, blurb: '去棕榈湾赌场大赢一笔。' },
+  { id: 'm7', name: '通缉试炼', contact: 'dominic', unlockedAfter: 'm6', reward: 1000, repeatable: false, blurb: '见识一下海滩警局的全力追捕。' },
+  { id: 'm8', name: '终极劫案', contact: 'jason', unlockedAfter: 'm7', reward: 25000, repeatable: false, blurb: '海洋珠宝行，杰森与露西娅的最后一票。' },
+  { id: 'job_chopshop', name: '通缉寻车', contact: 'manny', unlockedAfter: 'm8', reward: 3000, repeatable: true, blurb: '给曼尼弄来今天高价悬赏的车辆。' },
+  { id: 'job_robbery', name: '便利店劫掠', contact: 'ray', unlockedAfter: 'm8', reward: 500, repeatable: true, blurb: '洗劫任意一家便利店并甩掉警察。' },
 ];
 
 export const STORY_BY_ID: ReadonlyMap<string, StoryMissionDef> = new Map(STORY_MISSIONS.map((m) => [m.id, m]));

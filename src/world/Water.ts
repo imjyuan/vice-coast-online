@@ -159,6 +159,13 @@ export class Water {
     });
   }
 
+  /** Water surface Y at (x, z), or null if on dry land. */
+  waterLevelAt(x: number, z: number): number | null {
+    for (const p of SWAMP_POOLS) if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1) return 0.06;
+    if (!isOnLand(x, z)) return W.waterLevel;
+    return null;
+  }
+
   /** True for any point below the water surface that is not on land (or inside a swamp pool). */
   isInWater(pos: V3): boolean {
     if (pos.y > W.waterLevel + 0.5) return false;

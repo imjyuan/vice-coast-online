@@ -22,6 +22,7 @@ export interface PlayerMoveInput {
   sprint: boolean;
   walk: boolean;
   jump: boolean;
+  dive: boolean;
   aiming: boolean;
 }
 
@@ -55,6 +56,14 @@ export class Player implements Entity, IDamageable {
   aiming = false;
   health = P.maxHealth;
   armor = P.maxArmor;
+  medkits = 0;
+  stamina = 1;
+  private staminaExhausted = false;
+  breath = 1;
+  inWater = false;
+  swimming = false;
+  submerged = false;
+  private drownDamageTimer = 0;
   mounted: { vehicle: IEnterable & Entity; seat: number } | null = null;
   deathTimer = 0;
   /** Seconds since last damage (drives regen). */
@@ -70,13 +79,16 @@ export class Player implements Entity, IDamageable {
   private readonly desired = new Vector3();
   private readonly tmp = new Vector3();
   private readonly wantVel = new Vector3();
-  private readonly pose: PedPose = { phase: 0, speed01: 0, aiming: false, handsUp: false, fallen: 0 };
+  private readonly pose: PedPose = { phase: 0, speed01: 0, aiming: false, handsUp: false, fallen: 0, punch: 0 };
   private jumpHeld = false;
+  private jumpBuffer = 0;
+  private coyoteTimer = 0;
+  private punchTimer = 0;
   private readonly quat = new Quaternion();
 
   constructor(private readonly game: Game, spawn: V3, heading: number) {
     this.heading = heading;
-    this.rig = buildPed(PED_PALETTES.lucia);
+    this.rig = buildPed(PED_PALETTES.lucia, true);
     this.object3d = this.rig.root;
     this.object3d.name = 'player';
     game.actorsRoot.add(this.object3d);
@@ -122,13 +134,49 @@ export class Player implements Entity, IDamageable {
       return;
     }
     this.sinceDamage += dt;
-    if (this.sinceDamage >= P.regenDelay && this.health < P.regenTarget) {
-      this.health = Math.min(P.regenTarget, this.health + P.regenRate * dt);
+    // Health no longer regenerates automatically — player must buy and use medicine from the Hospital.
+
+    const world = this.game.systems.has('world') ? this.game.world : undefined;
+    const surfaceY = world ? world.waterLevelAt(this.currPos.x, this.currPos.z) : null;
+    const waterDepth = surfaceY !== null ? surfaceY - this.currPos.y : -999;
+    this.inWater = surfaceY !== null && waterDepth > 0.25;
+    if (this.swimming) {
+      if (surfaceY === null || waterDepth < 0.72) this.swimming = false;
+    } else if (surfaceY !== null && waterDepth >= 0.95) {
+      this.swimming = true;
+    }
+    this.submerged = surfaceY !== null && waterDepth >= 1.48;
+
+    this.aiming = input.aiming && !this.swimming;
+    const len = Math.hypot(input.x, input.y);
+    const wantsSprint = input.sprint && !input.walk && len > 0.05 && (this.grounded || this.swimming);
+    const canSprint = wantsSprint && !this.staminaExhausted && this.stamina > 0;
+    if (canSprint) {
+      const drain = this.swimming ? 0.18 : 0.22;
+      this.stamina = Math.max(0, this.stamina - drain * dt);
+      if (this.stamina <= 0) this.staminaExhausted = true;
+    } else {
+      const regenRate = len > 0.05 ? (this.swimming ? 0.12 : 0.14) : this.swimming ? 0.22 : 0.26;
+      this.stamina = Math.min(1, this.stamina + regenRate * dt);
+      if (this.stamina >= 0.22) this.staminaExhausted = false;
     }
 
-    this.aiming = input.aiming;
-    const maxSpeed = input.walk ? P.walkSpeed : input.sprint ? P.sprintSpeed * this.stats.sprintMultiplier : P.runSpeed;
-    const len = Math.hypot(input.x, input.y);
+    if (this.submerged) {
+      const breathDrain = canSprint ? 0.085 : 0.055;
+      this.breath = Math.max(0, this.breath - breathDrain * dt);
+      if (this.breath <= 0) {
+        this.drownDamageTimer += dt;
+        if (this.drownDamageTimer >= 0.5) {
+          this.drownDamageTimer -= 0.5;
+          this.applyDamage({ amount: 6, type: 'drown' });
+          if (!this.isAlive) return;
+        }
+      }
+    } else {
+      this.breath = Math.min(1, this.breath + 0.32 * dt);
+      this.drownDamageTimer = 0;
+    }
+
     const ix = len > 1 ? input.x / len : input.x;
     const iy = len > 1 ? input.y / len : input.y;
     const sinY = Math.sin(input.cameraYaw);
@@ -138,6 +186,49 @@ export class Player implements Entity, IDamageable {
     const fwdZ = -cosY;
     const rightX = cosY;
     const rightZ = -sinY;
+
+    if (this.swimming && surfaceY !== null) {
+      const maxSpeed = canSprint ? 5.2 * this.stats.sprintMultiplier : 3.1;
+      this.wantVel.set((fwdX * iy + rightX * ix) * maxSpeed, 0, (fwdZ * iy + rightZ * ix) * maxSpeed);
+      const accel = len > 0.01 ? 9 : 6.5;
+      this.tmp.set(this.wantVel.x - this.velocity.x, 0, this.wantVel.z - this.velocity.z);
+      const dvLen = this.tmp.length();
+      const maxDv = accel * dt;
+      if (dvLen > maxDv) this.tmp.multiplyScalar(maxDv / dvLen);
+      this.velocity.x += this.tmp.x;
+      this.velocity.z += this.tmp.z;
+
+      this.controller.disableSnapToGround();
+      const floatFeetY = surfaceY - 1.24;
+      let targetVy: number;
+      if (input.dive) {
+        targetVy = -2.4;
+      } else if (input.jump) {
+        targetVy = this.currPos.y >= floatFeetY - 0.18 ? 3.8 : 3.2;
+      } else if (this.currPos.y < floatFeetY - 0.15) {
+        targetVy = Math.min(0.65, (floatFeetY - this.currPos.y) * 0.8);
+      } else {
+        targetVy = Math.max(-2.0, Math.min(2.0, (floatFeetY - this.currPos.y) * 5.0));
+      }
+      this.velocity.y += (targetVy - this.velocity.y) * Math.min(1, dt * 6);
+      this.jumpBuffer = 0;
+      this.coyoteTimer = 0;
+      this.jumpHeld = input.jump;
+      if (this.punchTimer > 0) this.punchTimer = Math.max(0, this.punchTimer - dt);
+
+      this.moveBody(dt);
+
+      let targetHeading = this.heading;
+      if (len > 0.01) targetHeading = Math.atan2(this.wantVel.x, this.wantVel.z);
+      this.heading = turnToward(this.heading, targetHeading, P.turnRateRadPerSec * 0.55 * dt);
+
+      const horizontalSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+      this.moveSpeed01 = Math.min(1, horizontalSpeed / 5.2);
+      this.pose.phase += dt * (4 + 5 * this.moveSpeed01);
+      return;
+    }
+
+    const maxSpeed = input.walk ? P.walkSpeed : canSprint ? P.sprintSpeed * this.stats.sprintMultiplier : P.runSpeed;
     this.wantVel.set((fwdX * iy + rightX * ix) * maxSpeed, 0, (fwdZ * iy + rightZ * ix) * maxSpeed);
 
     const accel = len > 0.01 ? P.acceleration : P.deceleration;
@@ -148,17 +239,28 @@ export class Player implements Entity, IDamageable {
     this.velocity.x += this.tmp.x;
     this.velocity.z += this.tmp.z;
 
-    if (this.grounded) {
-      if (input.jump && !this.jumpHeld) {
-        this.velocity.y = P.jumpSpeed;
-        this.grounded = false;
-      } else if (this.velocity.y < 0) {
-        this.velocity.y = -1; // small downward bias keeps snap-to-ground engaged
-      }
+    if (input.jump && !this.jumpHeld) this.jumpBuffer = 0.14;
+    else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
+    if (this.grounded) this.coyoteTimer = 0.12;
+    else this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+
+    if (this.jumpBuffer > 0 && this.coyoteTimer > 0) {
+      this.velocity.y = P.jumpSpeed;
+      this.stamina = Math.max(0, this.stamina - 0.12);
+      if (this.stamina <= 0) this.staminaExhausted = true;
+      this.grounded = false;
+      this.jumpBuffer = 0;
+      this.coyoteTimer = 0;
+      this.controller.disableSnapToGround();
+    } else if (this.grounded) {
+      this.controller.enableSnapToGround(P.snapToGround);
+      if (this.velocity.y < 0) this.velocity.y = -1;
     } else {
+      if (this.velocity.y <= 0) this.controller.enableSnapToGround(P.snapToGround);
       this.velocity.y = Math.max(P.terminalFall, this.velocity.y + P.gravity * dt);
     }
     this.jumpHeld = input.jump;
+    if (this.punchTimer > 0) this.punchTimer = Math.max(0, this.punchTimer - dt);
 
     this.moveBody(dt);
 
@@ -172,6 +274,12 @@ export class Player implements Entity, IDamageable {
     const horizontalSpeed = Math.hypot(this.velocity.x, this.velocity.z);
     this.moveSpeed01 = Math.min(1, horizontalSpeed / P.sprintSpeed);
     this.pose.phase += dt * (4 + 6 * this.moveSpeed01) * (horizontalSpeed > 0.2 ? 1 : 0);
+  }
+
+  triggerPunch(): void {
+    this.punchTimer = 0.28;
+    this.stamina = Math.max(0, this.stamina - 0.07);
+    if (this.stamina <= 0) this.staminaExhausted = true;
   }
 
   private applyGravityOnly(dt: number): void {
@@ -203,23 +311,63 @@ export class Player implements Entity, IDamageable {
 
   // --- Visuals ---------------------------------------------------------------
 
-  update(_dt: number, alpha: number): void {
-    this.syncVisual(alpha);
+  update(dt: number, alpha: number): void {
+    this.syncVisual(alpha, dt);
   }
 
-  private syncVisual(alpha: number): void {
+  private syncVisual(alpha: number, dt = 0): void {
     if (this.mounted) {
-      this.position.copy(this.mounted.vehicle.position);
+      const v = this.mounted.vehicle as IEnterable &
+        Entity & {
+          heading?: number;
+          archetype?: { dims: { width: number }; seats: number };
+          controls?: { steer: number };
+        };
+      this.position.copy(v.position);
+      const heading = v.heading ?? this.heading;
+      const isBike = (v.archetype?.dims.width ?? 2) < 1.1;
+      const seatLocalX = isBike ? 0 : -0.38;
+      const seatLocalY = isBike ? 0.22 : 0.16;
+      const seatLocalZ = isBike ? -0.12 : 0.08;
+      const sinH = Math.sin(heading);
+      const cosH = Math.cos(heading);
+      this.object3d.visible = true;
+      this.object3d.position.set(
+        v.position.x + seatLocalX * cosH + seatLocalZ * sinH,
+        v.position.y + seatLocalY,
+        v.position.z - seatLocalX * sinH + seatLocalZ * cosH,
+      );
+      this.object3d.rotation.set(0, heading, 0);
+      this.heading = heading;
+      this.quat.setFromAxisAngle(UP, heading);
+      this.pose.speed01 = 0;
+      this.pose.jumping = false;
+      this.pose.aiming = false;
+      this.pose.blocking = false;
+      this.pose.punch = 0;
+      this.pose.fallen = 0;
+      this.pose.driving = true;
+      this.pose.swimming = false;
+      this.pose.steer = v.controls?.steer ?? 0;
+      animatePed(this.rig, this.pose, dt);
       return;
     }
+    this.pose.driving = false;
+    this.pose.steer = 0;
     this.position.lerpVectors(this.prevPos, this.currPos, alpha);
     this.object3d.position.copy(this.position);
     this.object3d.rotation.y = this.heading;
     this.quat.setFromAxisAngle(UP, this.heading);
     this.pose.speed01 = this.isAlive ? this.moveSpeed01 : 0;
-    this.pose.aiming = this.aiming && this.isAlive;
+    this.pose.swimming = this.swimming && this.isAlive;
+    this.pose.jumping = !this.grounded && !this.swimming && this.isAlive;
+    const isFists = !this.game.systems.has('weapons') || this.game.weapons?.current === 'fists';
+    this.pose.blocking = this.aiming && isFists && this.isAlive && !this.swimming;
+    this.pose.aiming = this.aiming && !isFists && this.isAlive && !this.swimming;
+    this.pose.weaponId = this.isAlive && !this.swimming ? (this.game.weapons?.current ?? null) : null;
+    this.pose.punch = this.isAlive && !this.swimming && this.punchTimer > 0 ? 1 - this.punchTimer / 0.28 : 0;
     this.pose.fallen = this.isAlive ? 0 : Math.min(1, (P.deathDuration - this.deathTimer) / 0.45);
-    animatePed(this.rig, this.pose);
+    animatePed(this.rig, this.pose, dt);
   }
 
   // --- Damage / death --------------------------------------------------------
@@ -227,7 +375,10 @@ export class Player implements Entity, IDamageable {
   applyDamage(info: DamageInfo): void {
     if (!this.isAlive || (this.mounted !== null && info.type === 'vehicle')) return;
     let amount = info.amount;
-    if (this.armor > 0) {
+    if (this.pose.blocking && info.type === 'melee') {
+      amount *= 0.3;
+    }
+    if (this.armor > 0 && info.type !== 'drown') {
       const absorbed = Math.min(this.armor, amount * P.armorAbsorb);
       this.armor -= absorbed;
       amount -= absorbed;
@@ -251,6 +402,13 @@ export class Player implements Entity, IDamageable {
   respawn(position: V3, heading: number, reason: 'wasted' | 'busted'): void {
     this.health = P.maxHealth;
     this.armor = 0;
+    this.stamina = 1;
+    this.staminaExhausted = false;
+    this.breath = 1;
+    this.inWater = false;
+    this.swimming = false;
+    this.submerged = false;
+    this.drownDamageTimer = 0;
     this.isAlive = true;
     this.deathTimer = 0;
     this.sinceDamage = Infinity;
@@ -278,15 +436,20 @@ export class Player implements Entity, IDamageable {
     if (this.mounted) return;
     this.mounted = { vehicle, seat };
     this.collider.setEnabled(false);
-    this.object3d.visible = false;
+    this.object3d.visible = true;
     this.velocity.set(0, 0, 0);
     this.aiming = false;
+    this.inWater = false;
+    this.swimming = false;
+    this.submerged = false;
     this.game.events.emit('player:mounted', { vehicle, seat });
   }
 
   dismount(position: V3): void {
     if (!this.mounted) return;
     this.mounted = null;
+    this.pose.driving = false;
+    this.pose.steer = 0;
     this.collider.setEnabled(true);
     this.object3d.visible = true;
     this.teleport(position);

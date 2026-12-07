@@ -46,6 +46,10 @@ export class WorldSystem implements GameSystem {
     return this.city.water.isInWater(pos);
   }
 
+  waterLevelAt(x: number, z: number): number | null {
+    return this.city.water.waterLevelAt(x, z);
+  }
+
   groundHeightAt(x: number, z: number): number {
     return this.game.physics.groundHeightAt(x, z) ?? 0;
   }

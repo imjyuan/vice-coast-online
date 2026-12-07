@@ -1,13 +1,14 @@
 {
-  "name": "leonida",
+  "name": "vice-coast-online",
   "private": true,
-  "version": "0.1.0",
-  "description": "LEONIDA - a GTA VI-style open-world sandbox in Three.js (non-commercial fan project)",
+  "version": "1.0.0",
+  "description": "罪恶海岸 Online (Vice Coast Online) — Three.js + Rapier 3D 浏览器开放世界与多人联机沙盒游戏",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "server": "node server/standalone.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs"

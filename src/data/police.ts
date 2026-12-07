@@ -23,7 +23,7 @@ export interface CrimeDef {
 
 export const CRIME_TABLE: Record<CrimeType, CrimeDef> = {
   shot_fired: { stars: 1, starsWhenWanted: 0, witness: 'civilian', cooldown: 0, hotScene: true },
-  kill_ped: { stars: 1, starsWhenWanted: 2, witness: 'civilian', cooldown: 0, hotScene: true },
+  kill_ped: { stars: 1, starsWhenWanted: 2, witness: 'none', cooldown: 0, hotScene: true },
   kill_cop: { stars: 2, starsWhenWanted: 2, witness: 'none', cooldown: 0, hotScene: true },
   carjack: { stars: 1, starsWhenWanted: 0, witness: 'civilian', cooldown: 0, hotScene: true },
   steal_police_vehicle: { stars: 2, starsWhenWanted: 1, witness: 'none', cooldown: 5, hotScene: true },
@@ -63,11 +63,11 @@ export interface DispatchTier {
 export const DISPATCH_TABLE: readonly DispatchTier[] = [
   { cruisers: 0, swatVans: 0, helicopters: 0, roadblock: false, spikes: false, roadblockCops: 0, copWeapon: 'pistol', swatWeapon: 'rifle', ramming: false, lethal: false, accuracyBonus: 0 },
   { cruisers: 1, swatVans: 0, helicopters: 0, roadblock: false, spikes: false, roadblockCops: 0, copWeapon: 'pistol', swatWeapon: 'rifle', ramming: false, lethal: false, accuracyBonus: 0 },
-  { cruisers: 2, swatVans: 0, helicopters: 0, roadblock: false, spikes: false, roadblockCops: 0, copWeapon: 'pistol', swatWeapon: 'rifle', ramming: true, lethal: false, accuracyBonus: 0 },
-  { cruisers: 3, swatVans: 0, helicopters: 0, roadblock: true, spikes: false, roadblockCops: 2, copWeapon: 'smg', swatWeapon: 'rifle', ramming: true, lethal: true, accuracyBonus: 0.05 },
-  { cruisers: 3, swatVans: 1, helicopters: 1, roadblock: true, spikes: false, roadblockCops: 2, copWeapon: 'shotgun', swatWeapon: 'rifle', ramming: true, lethal: true, accuracyBonus: 0.08 },
-  { cruisers: 4, swatVans: 2, helicopters: 2, roadblock: true, spikes: true, roadblockCops: 3, copWeapon: 'shotgun', swatWeapon: 'rifle', ramming: true, lethal: true, accuracyBonus: 0.12 },
-  { cruisers: 4, swatVans: 3, helicopters: 2, roadblock: true, spikes: true, roadblockCops: 3, copWeapon: 'rifle', swatWeapon: 'rifle', ramming: true, lethal: true, accuracyBonus: 0.2 },
+  { cruisers: 2, swatVans: 0, helicopters: 0, roadblock: false, spikes: false, roadblockCops: 0, copWeapon: 'pistol', swatWeapon: 'rifle', ramming: true, lethal: false, accuracyBonus: 0.03 },
+  { cruisers: 3, swatVans: 0, helicopters: 0, roadblock: true, spikes: false, roadblockCops: 3, copWeapon: 'smg', swatWeapon: 'rifle', ramming: true, lethal: true, accuracyBonus: 0.06 },
+  { cruisers: 4, swatVans: 1, helicopters: 1, roadblock: true, spikes: false, roadblockCops: 3, copWeapon: 'shotgun', swatWeapon: 'rifle', ramming: true, lethal: true, accuracyBonus: 0.1 },
+  { cruisers: 5, swatVans: 2, helicopters: 2, roadblock: true, spikes: true, roadblockCops: 4, copWeapon: 'shotgun', swatWeapon: 'rifle', ramming: true, lethal: true, accuracyBonus: 0.14 },
+  { cruisers: 6, swatVans: 3, helicopters: 2, roadblock: true, spikes: true, roadblockCops: 4, copWeapon: 'rifle', swatWeapon: 'rifle', ramming: true, lethal: true, accuracyBonus: 0.2 },
 ];
 
 export function dispatchTier(level: number): DispatchTier {

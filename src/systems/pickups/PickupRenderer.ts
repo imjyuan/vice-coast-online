@@ -2,16 +2,20 @@ import {
   BoxGeometry,
   CanvasTexture,
   DynamicDrawUsage,
+  Group,
   InstancedMesh,
   Matrix4,
+  Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   Quaternion,
+  RingGeometry,
   Vector3,
   type BufferGeometry,
-  type Group,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { PickupKind } from '../../core/peers';
+import type { PickupKind, WeaponId } from '../../core/peers';
+import { cloneWeaponModel } from '../../gfx/ModelAssets';
 import { PickupConfig } from './config';
 
 export type PickupMeshKind = 'cash' | 'weapon' | 'armor' | 'health';
@@ -38,6 +42,7 @@ export class PickupRenderer {
   private readonly quat = new Quaternion();
   private readonly pos = new Vector3();
   private readonly scale = new Vector3();
+  private readonly weaponModels = new Map<number, { root: Group; weaponId: string }>();
   private texture: CanvasTexture | null = null;
 
   constructor(private readonly root: Group) {
@@ -87,12 +92,46 @@ export class PickupRenderer {
 
   release(kind: PickupMeshKind, slot: number): void {
     if (slot < 0) return;
+    if (kind === 'weapon') {
+      const wm = this.weaponModels.get(slot);
+      if (wm) {
+        this.root.remove(wm.root);
+        this.weaponModels.delete(slot);
+      }
+    }
     this.meshes[kind].setMatrixAt(slot, ZERO_MATRIX);
     this.free[kind].push(slot);
   }
 
-  write(kind: PickupMeshKind, slot: number, x: number, y: number, z: number, yaw: number, scale: number): void {
+  write(kind: PickupMeshKind, slot: number, x: number, y: number, z: number, yaw: number, scale: number, weaponId?: WeaponId): void {
     if (slot < 0) return;
+    if (kind === 'weapon' && weaponId && weaponId !== 'fists') {
+      let entry = this.weaponModels.get(slot);
+      if (!entry || entry.weaponId !== weaponId) {
+        if (entry) this.root.remove(entry.root);
+        const gun = cloneWeaponModel(weaponId, 1.35);
+        if (gun) {
+          const wrap = new Group();
+          const halo = new Mesh(
+            new RingGeometry(0.32, 0.44, 24),
+            new MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.72, side: 2 }),
+          );
+          halo.rotation.x = -Math.PI / 2;
+          halo.position.y = -0.35;
+          wrap.add(gun, halo);
+          this.root.add(wrap);
+          entry = { root: wrap, weaponId };
+          this.weaponModels.set(slot, entry);
+        }
+      }
+      if (entry) {
+        this.meshes[kind].setMatrixAt(slot, ZERO_MATRIX);
+        entry.root.position.set(x, y, z);
+        entry.root.rotation.set(0, yaw, 0);
+        entry.root.scale.setScalar(scale);
+        return;
+      }
+    }
     this.pos.set(x, y, z);
     this.quat.setFromAxisAngle(Y_AXIS, yaw);
     this.scale.copy(ONE).multiplyScalar(scale);
@@ -105,6 +144,8 @@ export class PickupRenderer {
   }
 
   dispose(): void {
+    for (const wm of this.weaponModels.values()) this.root.remove(wm.root);
+    this.weaponModels.clear();
     for (const k of Object.keys(this.meshes) as PickupMeshKind[]) {
       this.root.remove(this.meshes[k]);
       this.meshes[k].dispose();

@@ -2,7 +2,7 @@ import { Group, Mesh, Quaternion, Vector3 } from 'three';
 import { Config } from '../../core/Config';
 import { GeometryBatch } from '../../gfx/GeometryBatch';
 import type { CityMaterials } from '../../gfx/Materials';
-import type { Physics } from '../../physics/Physics';
+import { Groups, type Physics } from '../../physics/Physics';
 import type { Props } from '../Props';
 import type { RoadEdge, RoadGraph, RoadNode } from '../RoadGraph';
 import type { RoadKind } from '../roadNetwork';
@@ -118,7 +118,11 @@ export function buildRoads(opts: RoadBuildOptions): { meshes: Mesh[]; triangles:
       const batch = batches.layer(center.x, center.z, 'concrete');
       if (Math.abs(slope) < 1e-4) {
         batch.addBox(center.x, CURB_H / 2, center.z, len, CURB_H, SW, SIDEWALK_COLOR, { rotationY: rotY, uvScale: 8, topColor: SIDEWALK_TOP });
-        physics.addStaticCuboid({ x: center.x, y: CURB_H / 2, z: center.z }, { x: len / 2, y: CURB_H / 2, z: SW / 2 }, { entity: entities.sidewalk, rotationY: rotY });
+        physics.addStaticCuboid(
+          { x: center.x, y: CURB_H / 2, z: center.z },
+          { x: len / 2, y: CURB_H / 2, z: SW / 2 },
+          { entity: entities.sidewalk, rotationY: rotY, filter: Groups.ALL & ~Groups.VEHICLE },
+        );
       } else {
         // Sloped walkway on bridge ramps: a rotated box following the incline.
         addInclinedBox(center.x, center.y + CURB_H / 2, center.z, len, CURB_H, SW, rotY, Math.atan(slope), isBridge ? RAIL_COLOR : SIDEWALK_COLOR, batch, entities.bridge);
@@ -236,7 +240,11 @@ export function buildRoads(opts: RoadBuildOptions): { meshes: Mesh[]; triangles:
     const batch = batches.layer(p.x, p.z, 'concrete');
     const pad = (cx: number, cz: number, sx: number, sz: number): void => {
       batch.addBox(cx, p.y + CURB_H / 2, cz, sx, CURB_H, sz, SIDEWALK_COLOR, { uvScale: 8, topColor: SIDEWALK_TOP });
-      physics.addStaticCuboid({ x: cx, y: p.y + CURB_H / 2, z: cz }, { x: sx / 2, y: CURB_H / 2, z: sz / 2 }, { entity: entities.sidewalk });
+      physics.addStaticCuboid(
+        { x: cx, y: p.y + CURB_H / 2, z: cz },
+        { x: sx / 2, y: CURB_H / 2, z: sz / 2 },
+        { entity: entities.sidewalk, filter: p.y < 0.5 ? Groups.ALL & ~Groups.VEHICLE : Groups.ALL },
+      );
     };
     const walk = (k: RoadKind | null): boolean => k !== null && k !== 'highway' && k !== 'dirt';
     // Four corner pads.

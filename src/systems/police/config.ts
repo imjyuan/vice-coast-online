@@ -2,19 +2,19 @@
 export const PoliceConfig = {
   dispatch: {
     /** Seconds between dispatch checks (spawning missing units). */
-    interval: 1.5,
+    interval: 1.0,
     /** Extra delay after the level first rises before the first unit spawns; shrinks with heat. */
-    responseDelay: 4,
-    responseDelayMinAtMaxHeat: 1,
-    spawnMin: 150,
-    spawnMax: 250,
+    responseDelay: 1.8,
+    responseDelayMinAtMaxHeat: 0.5,
+    spawnMin: 55,
+    spawnMax: 135,
     /** Lane point must be at least this far from other vehicles. */
-    spawnClearance: 8,
+    spawnClearance: 7,
     /** Attempts per dispatch tick to find a clear, off-screen lane point. */
-    spawnTries: 6,
+    spawnTries: 8,
     /** Hard cap on cruisers + vans + helicopters + roadblocks. */
-    maxUnits: 12,
-    maxCops: 28,
+    maxUnits: 18,
+    maxCops: 48,
     /** Units farther than this and off-screen are recycled (new ones spawn closer). */
     recycleDistance: 320,
     /** Seconds a stood-down unit keeps driving/standing before it is removed. */

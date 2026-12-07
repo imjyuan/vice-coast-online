@@ -1,5 +1,6 @@
 import { Group } from 'three';
 import type { StoreDef } from '../../data/shops';
+import { cloneWeaponModel } from '../../gfx/ModelAssets';
 import type { StoreInterior } from './ConvenienceInterior';
 import { StoreKit, counter, entrance, storeOffset, type StoreLayout } from './StoreKit';
 
@@ -104,8 +105,8 @@ export function createGunStoreInterior(store: StoreDef, slot: number): StoreInte
         });
 
         // Target poster and neon.
-        kit.sign(root, 'BULLET BARN', 'GUNS  •  AMMO  •  ARMOUR', '#ffb347', 4.4, 1.2, 0, 2.6, -4.85);
-        kit.sign(root, 'NO REFUNDS', 'ASK ABOUT OUR LOYALTY CARD', '#ff5a4a', 2.2, 0.8, 5.5, 2.3, -4.85);
+        kit.sign(root, '子弹谷仓 · 武器店', '全系枪械 • 弹药 • 防弹衣  (按 E 购买 / 击杀或瞄准店员抢店)', '#ffb347', 5.2, 1.2, 0, 2.6, -4.85);
+        kit.sign(root, '武装自卫', '敢抢劫店员就会开枪反击', '#ff5a4a', 2.4, 0.8, 5.5, 2.3, -4.85);
         kit.light(root, 0xffe1b0, 22, 14, -2.5, 3.2, -1);
         kit.light(root, 0xffe1b0, 22, 14, 2.5, 3.2, 2);
 
@@ -124,6 +125,13 @@ export function createGunStoreInterior(store: StoreDef, slot: number): StoreInte
 }
 
 function weaponShape(kit: StoreKit, root: Group, id: keyof typeof WEAPON_SHAPES, x: number, y: number, z: number, rotY: number): void {
+  const glb = cloneWeaponModel(id, 1.35);
+  if (glb) {
+    glb.position.set(x + kit.ox, y + 0.12, z);
+    glb.rotation.set(0, rotY + Math.PI / 2, 0);
+    root.add(glb);
+    return;
+  }
   const mat = kit.std(0x15151a, 0.4, 0.7);
   const shape = WEAPON_SHAPES[id];
   const along = Math.cos(rotY);

@@ -143,21 +143,8 @@ export class CharacterSystem implements GameSystem, ICharactersPeer {
   }
 
   activateAbility(): boolean {
-    const game = this.game;
-    if (this.charge < 1 || this.abilityTimer > 0 || !game.systems.has('player') || !game.player.isAlive) return false;
-    this.charge = 0;
-    this.abilityTimer = K.ability.seconds;
-    this.abilityOwner = this.current;
-    game.time.scale = K.ability.timeScale;
-    game.audio.play('ability.activate');
-    this.mountUi();
-    this.fx?.start(this.current);
-    if (this.current === 'lucia') {
-      this.luciaBoost = true;
-      game.player.entity.stats.damageMultiplier = K.ability.luciaDamage;
-    }
-    game.events.emit('ability:activated', { character: this.current });
-    return true;
+    // Special ability slow-motion removed; stamina is now managed on Player.
+    return false;
   }
 
   private endAbility(): void {
@@ -243,20 +230,8 @@ export class CharacterSystem implements GameSystem, ICharactersPeer {
   // --- Loop ---------------------------------------------------------------------------
 
   update(): void {
-    const game = this.game;
     this.mountUi();
-    const realDt = game.time.realDt;
     this.wheel?.update();
-    if (this.abilityTimer > 0) {
-      this.abilityTimer -= realDt;
-      this.fx?.update();
-      if (this.abilityTimer <= 0) this.endAbility();
-    } else if (this.charge < 1) {
-      this.charge = Math.min(1, this.charge + realDt / K.ability.rechargeSeconds);
-      if (this.charge >= 1) game.audio.play('ability.recharged');
-    }
-    game.state.abilityCharge = this.charge;
-    if (game.input.wasPressed(K.ability.key) && !game.input.isBlocked && !(game.ui?.isModal ?? false)) this.activateAbility();
   }
 
   serialize(): CharactersSave {

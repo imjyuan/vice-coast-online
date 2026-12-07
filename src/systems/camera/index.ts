@@ -138,11 +138,11 @@ export class CameraSystem implements GameSystem {
     let targetFov = C.thirdPerson.fov;
     switch (this.mode) {
       case 'thirdPerson':
-        this.computeThirdPerson(C.thirdPerson.distance, 0, C.pivotHeight, 0.3);
+        this.computeThirdPerson(C.thirdPerson.distance, 0, C.pivotHeight, 0.3, dt);
         break;
       case 'aim': {
         this.aimBlend = Math.min(1, this.aimBlend + dt / 0.25);
-        this.computeThirdPerson(C.aim.distance, C.aim.offsetX, C.aim.height, 0);
+        this.computeThirdPerson(C.aim.distance, C.aim.offsetX, C.aim.height, 0, dt);
         stiffness = C.aim.stiffness;
         targetFov = MathUtils.lerp(C.aim.fovStart, C.aim.fovEnd, this.aimBlend);
         break;
@@ -203,12 +203,22 @@ export class CameraSystem implements GameSystem {
     this.game.audio.setListener(cam.position, cam.quaternion, t ? t.velocity : ZERO);
   }
 
-  private computeThirdPerson(distance: number, offsetX: number, pivotHeight: number, heightAbovePivot: number): void {
+  private computeThirdPerson(distance: number, offsetX: number, pivotHeight: number, heightAbovePivot: number, dt = 0): void {
     const t = this.target;
     if (!t) {
       this.desiredPos.set(0, 3, 8);
       this.desiredLook.set(0, 1, 0);
       return;
+    }
+    // Smoothly swing camera behind the player when moving (especially walking backward) while mouse is idle.
+    const speed = Math.hypot(t.velocity.x, t.velocity.z);
+    if (this.mode === 'thirdPerson' && this.mouseIdle > 0.25 && speed > 0.6 && dt > 0) {
+      this.velDir.set(t.velocity.x, 0, t.velocity.z).normalize();
+      this.forward(this.rayDir);
+      const dot = this.velDir.x * this.rayDir.x + this.velDir.z * this.rayDir.z;
+      const targetYaw = Math.atan2(-this.velDir.x, -this.velDir.z);
+      const followRate = dot < -0.25 ? 2.6 : 1.4;
+      this.yaw = lerpAngle(this.yaw, targetYaw, 1 - Math.exp(-followRate * dt));
     }
     this.pivot.set(t.position.x, t.position.y + pivotHeight, t.position.z);
     if (offsetX !== 0) {
@@ -221,6 +231,11 @@ export class CameraSystem implements GameSystem {
     this.currentDistance = allowed < this.currentDistance ? allowed : this.currentDistance + (allowed - this.currentDistance) * Math.min(1, this.game.time.realDt * 4);
     this.desiredPos.copy(this.pivot).addScaledVector(this.dir, this.currentDistance);
     this.desiredPos.y += heightAbovePivot * (this.currentDistance / distance);
+    // Keep the camera cleanly below interior ceilings so tilting steeply down never pokes into the sky.
+    if (this.game.state.interior) {
+      const maxIndoorY = t.position.y + 2.65;
+      if (this.desiredPos.y > maxIndoorY) this.desiredPos.y = maxIndoorY;
+    }
     // Look slightly ahead of the character so it sits left of center like GTA.
     this.forward(this.rayDir);
     this.desiredLook.copy(this.pivot).addScaledVector(this.rayDir, 1.5);

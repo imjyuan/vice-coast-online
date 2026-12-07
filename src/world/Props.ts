@@ -14,6 +14,7 @@ import {
 } from 'three';
 import type { Random } from '../core/Random';
 import { GeometryBatch } from '../gfx/GeometryBatch';
+import { getMergedPropGeometry } from '../gfx/ModelAssets';
 import type { CityMaterials } from '../gfx/Materials';
 import { Groups, type Physics } from '../physics/Physics';
 import type { StaticEntities, StaticEntity } from './city/StaticEntities';
@@ -33,7 +34,8 @@ export type PropKind =
   | 'umbrella'
   | 'cypress'
   | 'pump'
-  | 'lifeguard';
+  | 'lifeguard'
+  | 'cafeSet';
 
 interface PropDef {
   geometry: BufferGeometry;
@@ -107,21 +109,26 @@ export class Props {
     this.define('trafficPole', { geometry: tl.build(), material: flat, collider: { hx: 0.12, hy: 2.6, hz: 0.12, cy: 2.6 }, entity: E.metalProp, castShadow: true });
     this.define('signalLamp', { geometry: new BoxGeometry(0.22, 0.22, 0.06), material: this.materials.signal, entity: E.metalProp, castShadow: false });
 
-    // Palm: tapered trunk with a slight lean and six fronds.
-    const palm = new GeometryBatch();
-    palm.addGeometry(new CylinderGeometry(0.16, 0.3, 7.5, 6), new Matrix4().makeTranslation(0, 3.75, 0), 0x8a6a45);
-    const frond = new BoxGeometry(3.0, 0.08, 0.7);
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * Math.PI * 2 + rng.range(-0.2, 0.2);
-      const m = new Matrix4().compose(
-        new Vector3(Math.cos(a) * 1.3, 7.4 - 0.25 * (i % 2), Math.sin(a) * 1.3),
-        new Quaternion().setFromAxisAngle(UP, -a).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -0.45 - 0.15 * (i % 3))),
-        new Vector3(1, 1, 1),
-      );
-      palm.addGeometry(frond, m, i % 2 ? 0x3f8f3a : 0x4fa845);
+    const palmGeo = getMergedPropGeometry('palm');
+    if (palmGeo) {
+      this.define('palm', { geometry: palmGeo, material: flat, collider: { hx: 0.28, hy: 3.6, hz: 0.28, cy: 3.6 }, entity: E.wood, castShadow: true });
+    } else {
+      // Palm: tapered trunk with a slight lean and six fronds.
+      const palm = new GeometryBatch();
+      palm.addGeometry(new CylinderGeometry(0.16, 0.3, 7.5, 6), new Matrix4().makeTranslation(0, 3.75, 0), 0x8a6a45);
+      const frond = new BoxGeometry(3.0, 0.08, 0.7);
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2 + rng.range(-0.2, 0.2);
+        const m = new Matrix4().compose(
+          new Vector3(Math.cos(a) * 1.3, 7.4 - 0.25 * (i % 2), Math.sin(a) * 1.3),
+          new Quaternion().setFromAxisAngle(UP, -a).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -0.45 - 0.15 * (i % 3))),
+          new Vector3(1, 1, 1),
+        );
+        palm.addGeometry(frond, m, i % 2 ? 0x3f8f3a : 0x4fa845);
+      }
+      palm.addGeometry(new CylinderGeometry(0.25, 0.25, 0.5, 6), new Matrix4().makeTranslation(0, 7.35, 0), 0x5a4a2a);
+      this.define('palm', { geometry: palm.build(), material: flat, collider: { hx: 0.28, hy: 3.6, hz: 0.28, cy: 3.6 }, entity: E.wood, castShadow: true });
     }
-    palm.addGeometry(new CylinderGeometry(0.25, 0.25, 0.5, 6), new Matrix4().makeTranslation(0, 7.35, 0), 0x5a4a2a);
-    this.define('palm', { geometry: palm.build(), material: flat, collider: { hx: 0.28, hy: 3.6, hz: 0.28, cy: 3.6 }, entity: E.wood, castShadow: true });
 
     const bench = new GeometryBatch();
     bench.addBox(0, 0.45, 0, 1.8, 0.08, 0.5, 0x7a5a3a);
@@ -169,10 +176,15 @@ export class Props {
     container.addBox(0, 1.3, 0, 12.3, 2.3, 2.5, 0xe0e0e0);
     this.define('container', { geometry: container.build(), material: flat, collider: { hx: 6.1, hy: 1.3, hz: 1.22, cy: 1.3 }, entity: E.metalProp, castShadow: true });
 
-    const umbrella = new GeometryBatch();
-    umbrella.addGeometry(new CylinderGeometry(0.03, 0.03, 2.2, 5), new Matrix4().makeTranslation(0, 1.1, 0), 0xdddddd);
-    umbrella.addGeometry(new CylinderGeometry(0.05, 1.4, 0.5, 8), new Matrix4().makeTranslation(0, 2.1, 0), 0xffffff);
-    this.define('umbrella', { geometry: umbrella.build(), material: flat, entity: E.wood, castShadow: true });
+    const umbrellaGeo = getMergedPropGeometry('umbrella');
+    if (umbrellaGeo) {
+      this.define('umbrella', { geometry: umbrellaGeo, material: flat, collider: { hx: 0.14, hy: 1.1, hz: 0.14, cy: 1.1 }, entity: E.wood, castShadow: true });
+    } else {
+      const umbrella = new GeometryBatch();
+      umbrella.addGeometry(new CylinderGeometry(0.03, 0.03, 2.2, 5), new Matrix4().makeTranslation(0, 1.1, 0), 0xdddddd);
+      umbrella.addGeometry(new CylinderGeometry(0.05, 1.4, 0.5, 8), new Matrix4().makeTranslation(0, 2.1, 0), 0xffffff);
+      this.define('umbrella', { geometry: umbrella.build(), material: flat, collider: { hx: 0.14, hy: 1.1, hz: 0.14, cy: 1.1 }, entity: E.wood, castShadow: true });
+    }
 
     const cypress = new GeometryBatch();
     cypress.addGeometry(new CylinderGeometry(0.25, 0.55, 9, 6), new Matrix4().makeTranslation(0, 4.5, 0), 0x5a4633);
@@ -186,12 +198,27 @@ export class Props {
     pump.addBox(0, 0.1, 0, 1.2, 0.2, 0.8, 0x777777);
     this.define('pump', { geometry: pump.build(), material: flat, collider: { hx: 0.5, hy: 0.9, hz: 0.3, cy: 0.9 }, entity: E.metalProp, castShadow: true });
 
-    const lifeguard = new GeometryBatch();
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) lifeguard.addBox(sx * 1.1, 1.2, sz * 1.1, 0.16, 2.4, 0.16, 0xd8c8a8);
-    lifeguard.addBox(0, 2.5, 0, 2.8, 0.15, 2.8, 0xd8c8a8);
-    lifeguard.addBox(0, 3.5, 0, 2.6, 1.9, 2.6, 0xf7a8c4);
-    lifeguard.addGableRoof(0, 4.45, 0, 3.0, 3.0, 0.8, 0x35e6ff);
-    this.define('lifeguard', { geometry: lifeguard.build(), material: flat, collider: { hx: 1.3, hy: 2.2, hz: 1.3, cy: 2.2 }, entity: E.wood, castShadow: true });
+    const lifeguardGeo = getMergedPropGeometry('lifeguard');
+    if (lifeguardGeo) {
+      this.define('lifeguard', { geometry: lifeguardGeo, material: flat, collider: { hx: 1.4, hy: 2.2, hz: 1.5, cy: 2.2 }, entity: E.wood, castShadow: true });
+    } else {
+      const lifeguard = new GeometryBatch();
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) lifeguard.addBox(sx * 1.1, 1.2, sz * 1.1, 0.16, 2.4, 0.16, 0xd8c8a8);
+      lifeguard.addBox(0, 2.5, 0, 2.8, 0.15, 2.8, 0xd8c8a8);
+      lifeguard.addBox(0, 3.5, 0, 2.6, 1.9, 2.6, 0xf7a8c4);
+      lifeguard.addGableRoof(0, 4.45, 0, 3.0, 3.0, 0.8, 0x35e6ff);
+      this.define('lifeguard', { geometry: lifeguard.build(), material: flat, collider: { hx: 1.3, hy: 2.2, hz: 1.3, cy: 2.2 }, entity: E.wood, castShadow: true });
+    }
+
+    const cafeGeo = getMergedPropGeometry('cafe_set');
+    if (cafeGeo) {
+      this.define('cafeSet', { geometry: cafeGeo, material: flat, collider: { hx: 0.75, hy: 0.45, hz: 0.55, cy: 0.45 }, entity: E.wood, castShadow: true });
+    } else {
+      const cafe = new GeometryBatch();
+      cafe.addGeometry(new CylinderGeometry(0.5, 0.5, 0.06, 10), new Matrix4().makeTranslation(0, 0.72, 0), 0x8a5a36);
+      cafe.addGeometry(new CylinderGeometry(0.05, 0.2, 0.7, 6), new Matrix4().makeTranslation(0, 0.35, 0), 0x2c2e33);
+      this.define('cafeSet', { geometry: cafe.build(), material: flat, collider: { hx: 0.55, hy: 0.4, hz: 0.55, cy: 0.4 }, entity: E.wood, castShadow: true });
+    }
   }
 
   add(kind: PropKind, x: number, y: number, z: number, rotY = 0, scale = 1, color = 0xffffff): number {

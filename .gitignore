@@ -5,3 +5,5 @@ dist/
 !docs/screenshots/*.log
 .DS_Store
 test-results/
+scratch_models/
+.agent/

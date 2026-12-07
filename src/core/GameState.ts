@@ -28,7 +28,10 @@ export type BlipKind =
   | 'waypoint'
   | 'vehicle'
   | 'cop'
-  | 'hotScene';
+  | 'hotScene'
+  | 'remotePlayer'
+  | 'bountyTarget'
+  | 'eventZone';
 
 export interface Blip {
   id: string;
@@ -42,6 +45,7 @@ export interface GameState {
   cashDelta: number;
   health: number;
   armor: number;
+  medkits: number;
   wanted: {
     level: number;
     state: WantedState;
@@ -64,6 +68,9 @@ export interface GameState {
   chips: number;
   activeCharacter: 'lucia' | 'jason';
   abilityCharge: number;
+  breath: number;
+  inWater: boolean;
+  underwater: boolean;
   stats: Record<string, number>;
 }
 
@@ -73,6 +80,7 @@ export function createGameState(): GameState {
     cashDelta: 0,
     health: 100,
     armor: 0,
+    medkits: 0,
     wanted: { level: 0, state: 'none', searchCenter: null, searchRadius: 0, hotScenes: [] },
     weapon: null,
     vehicle: null,
@@ -89,6 +97,9 @@ export function createGameState(): GameState {
     chips: 0,
     activeCharacter: 'lucia',
     abilityCharge: 1,
+    breath: 1,
+    inWater: false,
+    underwater: false,
     stats: {},
   };
 }

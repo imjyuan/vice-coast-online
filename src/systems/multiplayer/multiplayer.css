@@ -1,0 +1,392 @@
+/* GTA Online-inspired glassmorphic Multiplayer Lobby, Freemode Event Banner & Chat Feed */
+.mp-badge {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 840;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: rgba(10, 14, 22, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  color: #e8f1ff;
+  font: 12px/1 var(--font-ui, "Segoe UI", "Microsoft YaHei", sans-serif);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.mp-badge:hover {
+  border-color: #35e6ff;
+  background: rgba(14, 24, 38, 0.88);
+}
+
+.mp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8a94a6;
+}
+
+.mp-dot.connected {
+  background: #4ee06a;
+  box-shadow: 0 0 8px #4ee06a;
+}
+
+.mp-dot.connecting {
+  background: #ffd23f;
+}
+
+/* Active Freemode Event top-center scoreboard banner */
+.mp-event-banner {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 850;
+  min-width: 340px;
+  max-width: 520px;
+  padding: 10px 18px;
+  background: linear-gradient(135deg, rgba(12, 18, 30, 0.88), rgba(20, 30, 48, 0.84));
+  border: 1.5px solid rgba(53, 230, 255, 0.55);
+  border-radius: 10px;
+  color: #ffffff;
+  font-family: var(--font-ui, "Segoe UI", "Microsoft YaHei", sans-serif);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+}
+
+.mp-event-banner[hidden] {
+  display: none;
+}
+
+.mp-event-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.mp-event-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffd23f;
+  letter-spacing: 0.5px;
+}
+
+.mp-event-timer {
+  font-size: 15px;
+  font-weight: 800;
+  color: #35e6ff;
+  font-variant-numeric: tabular-nums;
+}
+
+.mp-event-sub {
+  font-size: 12px;
+  color: rgba(235, 245, 255, 0.9);
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Bottom-left chat & kill feed (above minimap area, tucked cleanly on left side) */
+.mp-chat-wrap {
+  position: fixed;
+  left: 16px;
+  bottom: 245px;
+  z-index: 840;
+  width: 330px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+  font-family: var(--font-ui, "Segoe UI", "Microsoft YaHei", sans-serif);
+}
+
+.mp-chat-wrap[hidden] {
+  display: none;
+}
+
+.mp-chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.mp-chat-line {
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: rgba(8, 12, 20, 0.62);
+  color: #eef4ff;
+  font-size: 12px;
+  line-height: 1.35;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  word-break: break-word;
+}
+
+.mp-chat-line.system {
+  color: #9dd4ff;
+}
+
+.mp-chat-line.event {
+  color: #ffd23f;
+  border-left: 2px solid #ffd23f;
+}
+
+.mp-chat-line.kill {
+  color: #ff7b7b;
+  border-left: 2px solid #ff4747;
+}
+
+.mp-chat-sender {
+  font-weight: 700;
+  color: #35e6ff;
+  margin-right: 6px;
+}
+
+.mp-chat-input-row {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.mp-chat-input-row[hidden] {
+  display: none;
+}
+
+.mp-chat-input {
+  flex: 1;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(53, 230, 255, 0.65);
+  background: rgba(8, 12, 20, 0.9);
+  color: #ffffff;
+  font-size: 12px;
+  outline: none;
+}
+
+/* Modal Online Lobby Overlay (Key O) */
+.mp-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 8, 15, 0.66);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+  font-family: var(--font-ui, "Segoe UI", "Microsoft YaHei", sans-serif);
+}
+
+.mp-modal[hidden] {
+  display: none;
+}
+
+.mp-card {
+  width: min(820px, 92vw);
+  max-height: 86vh;
+  overflow-y: auto;
+  background: linear-gradient(160deg, rgba(16, 22, 34, 0.96), rgba(10, 14, 24, 0.96));
+  border: 1px solid rgba(53, 230, 255, 0.35);
+  border-radius: 14px;
+  padding: 20px 24px;
+  color: #f0f6ff;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+}
+
+.mp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+}
+
+.mp-title {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #35e6ff;
+}
+
+.mp-close-btn {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.mp-close-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.mp-connect-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 10px;
+  margin-bottom: 16px;
+}
+
+.mp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: #9fb4cc;
+}
+
+.mp-field input {
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 13px;
+  width: 145px;
+  outline: none;
+}
+
+.mp-field input:focus {
+  border-color: #35e6ff;
+}
+
+.mp-btn {
+  padding: 8px 14px;
+  border-radius: 7px;
+  border: none;
+  background: linear-gradient(135deg, #1aa3e8, #35e6ff);
+  color: #06121f;
+  font-weight: 800;
+  font-size: 12px;
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.15s ease;
+}
+
+.mp-btn:hover {
+  filter: brightness(1.08);
+}
+
+.mp-btn:active {
+  transform: scale(0.97);
+}
+
+.mp-btn.secondary {
+  background: rgba(255, 255, 255, 0.12);
+  color: #e8f1ff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.mp-btn.danger {
+  background: linear-gradient(135deg, #d93636, #ff5858);
+  color: #ffffff;
+}
+
+.mp-section-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #9dd4ff;
+  letter-spacing: 0.8px;
+  margin: 14px 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mp-modes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mp-mode-card {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mp-mode-card:hover {
+  border-color: rgba(255, 210, 63, 0.55);
+  background: rgba(255, 210, 63, 0.06);
+}
+
+.mp-mode-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mp-mode-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.mp-mode-reward {
+  font-size: 12px;
+  font-weight: 700;
+  color: #4ee06a;
+}
+
+.mp-mode-desc {
+  font-size: 12px;
+  color: #b8c8dc;
+  line-height: 1.4;
+  flex: 1;
+}
+
+.mp-players-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mp-player-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 12px;
+}
+
+.mp-player-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mp-player-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.mp-hint {
+  margin-top: 12px;
+  font-size: 11px;
+  color: #8fa5be;
+  line-height: 1.5;
+}

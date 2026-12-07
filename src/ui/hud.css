@@ -169,18 +169,183 @@
 .hud-ability-fill {
   height: 100%;
   width: 100%;
-  background: var(--color-accent-yellow);
+  background: #35e6ff;
   transform-origin: left center;
   transform: scaleX(1);
-  transition: transform 0.15s linear;
+  transition: transform 0.12s linear, background-color 0.18s ease;
 }
 
-.hud-ability.full .hud-ability-label {
-  color: var(--color-accent-yellow);
+.hud-ability.low .hud-ability-fill {
+  background: #ff5c5c;
 }
 
-.hud-ability.full .hud-ability-bar {
-  box-shadow: 0 0 6px rgba(255, 210, 63, 0.55);
+.hud-health {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.hud-health-label,
+.hud-health-val {
+  font: 12px/1 var(--font-ui);
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: var(--shadow-text);
+}
+
+.hud-health-bar {
+  width: 140px;
+  height: 11px;
+  background: rgba(0, 0, 0, 0.78);
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.hud-health-fill {
+  height: 100%;
+  width: 100%;
+  background: #4ee06a;
+  transform-origin: left center;
+  transform: scaleX(1);
+  transition: transform 0.14s ease-out, background-color 0.18s ease;
+}
+
+.hud-health.mid .hud-health-fill {
+  background: #ffd23f;
+}
+
+.hud-health.low .hud-health-fill {
+  background: #ff3b3b;
+}
+
+.hud-medkit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font: 11px/1.2 var(--font-ui);
+  font-weight: 700;
+  color: #d8e2ee;
+  text-shadow: var(--shadow-text);
+}
+
+.hud-medkit-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: #ff3b3b;
+  color: #ffffff;
+  font-weight: 900;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.hud-medkit.has {
+  border-color: rgba(78, 224, 106, 0.65);
+  color: #8fff9f;
+}
+
+.hud-medkit.has .hud-medkit-icon {
+  background: #36c959;
+}
+
+.hud-medkit.warn {
+  border-color: rgba(255, 68, 68, 0.85);
+  background: rgba(95, 10, 10, 0.72);
+  color: #ff9c9c;
+  animation: hud-ammo-blink 0.65s steps(2, end) infinite;
+}
+
+.hud-hit-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 900;
+  box-shadow: inset 0 0 90px 28px rgba(220, 20, 20, 0.85);
+}
+
+.hud-breath {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.hud-breath[hidden],
+.hud-swim-hint[hidden] {
+  display: none;
+}
+
+.hud-breath-label,
+.hud-breath-val {
+  font: 12px/1 var(--font-ui);
+  font-weight: 700;
+  color: #bceeff;
+  text-shadow: var(--shadow-text);
+}
+
+.hud-breath-bar {
+  width: 120px;
+  height: 8px;
+  background: rgba(0, 18, 30, 0.78);
+  border: 1px solid rgba(110, 220, 255, 0.45);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.hud-breath-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #1aa3e8, #5be9ff);
+  transform-origin: left center;
+  transform: scaleX(1);
+  transition: transform 0.1s linear, background-color 0.18s ease;
+}
+
+.hud-breath.low .hud-breath-fill {
+  background: #ff4242;
+  animation: hud-ammo-blink 0.45s steps(2, end) infinite;
+}
+
+.hud-breath.low .hud-breath-label,
+.hud-breath.low .hud-breath-val {
+  color: #ff7a7a;
+}
+
+.hud-swim-hint {
+  margin-top: 3px;
+  font: 11px/1.2 var(--font-ui);
+  color: rgba(210, 240, 255, 0.85);
+  text-shadow: var(--shadow-text);
+}
+
+.hud-underwater {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 880;
+  background: radial-gradient(circle at center, rgba(16, 110, 155, 0.16) 25%, rgba(4, 42, 72, 0.56) 100%);
+  box-shadow: inset 0 0 110px 30px rgba(6, 52, 86, 0.65);
+  transition: opacity 0.25s ease;
+}
+
+.hud-underwater.active {
+  opacity: 1;
+}
+
+.hud-underwater.active.low {
+  box-shadow: inset 0 0 120px 36px rgba(155, 18, 32, 0.75);
 }
 
 /* The HUD fades while a menu owns the screen (GTA V hides it in the pause menu). */

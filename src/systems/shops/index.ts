@@ -200,17 +200,17 @@ export class ShopSystem implements GameSystem, IShopsPeer {
     let text: string | null = null;
     switch (rt.def.kind) {
       case 'gun':
-        text = 'Browse weapons';
+        text = '购买武器 / 弹药 / 防弹衣';
         break;
       case 'convenience':
       case 'gas':
       case 'food': {
         const food = rt.def.food ? FOOD[rt.def.food] : null;
-        text = food ? `Buy ${food.name} $${food.price}` : null;
+        text = food ? `购买 ${food.name} $${food.price}` : null;
         break;
       }
       case 'safehouse':
-        text = 'Save game';
+        text = '存档保存进度';
         break;
       default:
         text = null;
@@ -233,14 +233,14 @@ export class ShopSystem implements GameSystem, IShopsPeer {
     rt.staff(this.game, this.origin, this.rng, {
       onClerkShotgun: () => {
         this.game.audio.play('weapon.shotgun.reload');
-        this.game.events.emit('notification', { text: 'Clerk: "Not in my store!"', kind: 'warning' });
+        this.game.events.emit('notification', { text: '店员拔出霰弹枪：“敢在老子店里闹事！”', kind: 'warning' });
         this.game.events.emit('shops:hostile', { storeId: id, role: 'clerk' });
       },
-      onGuardWarning: () => this.game.events.emit('notification', { text: 'Guard: "Drop it. Now."', kind: 'warning' }),
+      onGuardWarning: () => this.game.events.emit('notification', { text: '保安警告：“立刻放下武器！”', kind: 'warning' }),
       onGuardHostile: () => this.game.events.emit('shops:hostile', { storeId: id, role: 'guard' }),
     });
     this.game.audio.play('store.bell');
-    if (rt.def.kind === 'gun') this.game.events.emit('notification', { text: `${name}: talk to the clerk to browse.`, kind: 'info' });
+    if (rt.def.kind === 'gun') this.game.events.emit('notification', { text: `${name}：靠近柜台按 E 买枪，或击杀/瞄准店员抢店`, kind: 'info' });
   }
 
   private onExited(id: string): void {
@@ -264,7 +264,7 @@ export class ShopSystem implements GameSystem, IShopsPeer {
       if (!landmark) continue;
       const rt = this.stores.get(def.id);
       const closed = rt?.isClosed(day) ?? false;
-      nav.addBlip({ id: landmark.id, kind: landmark.kind, position: landmark.door, label: closed ? `${def.name} (closed)` : def.name });
+      nav.addBlip({ id: landmark.id, kind: landmark.kind, position: landmark.door, label: closed ? `${landmark.name} (已打烊)` : landmark.name });
     }
   }
 

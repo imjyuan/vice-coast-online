@@ -26,24 +26,24 @@ export function formatDuration(seconds: number): string {
 }
 
 const REASON_LABELS: Record<string, string> = {
-  hospital: 'Hospital bill',
-  bail: 'Bail',
-  pickup: 'Cash picked up',
-  chopshop: 'Vehicle sold',
-  chop_shop: 'Vehicle sold',
-  robbery: 'Store robbed',
-  rob_store: 'Store robbed',
-  rob_ped: 'Wallet taken',
-  mission: 'Mission reward',
-  casino: 'Casino',
-  chips: 'Casino chips',
-  shop: 'Purchase',
-  gunstore: 'Bullet Barn',
-  ammo: 'Ammunition',
-  food: 'Food',
-  respray: 'Respray',
-  debug: 'Debug',
-  test: 'Test',
+  hospital: '医院账单',
+  bail: '保释金',
+  pickup: '拾取现金',
+  chopshop: '出售车辆',
+  chop_shop: '出售车辆',
+  robbery: '抢劫商店',
+  rob_store: '抢劫商店',
+  rob_ped: '抢夺钱包',
+  mission: '任务奖励',
+  casino: '赌场',
+  chips: '赌场筹码',
+  shop: '商店消费',
+  gunstore: '子弹谷仓',
+  ammo: '弹药补给',
+  food: '餐饮消费',
+  respray: '车辆喷漆',
+  debug: '调试',
+  test: '测试',
 };
 
 /** Turns an economy reason id into feed text; unknown ids are capitalised with underscores spaced. */
@@ -51,15 +51,16 @@ export function humaniseReason(reason: string): string {
   const known = REASON_LABELS[reason];
   if (known) return known;
   const spaced = reason.replace(/[_-]+/g, ' ').trim();
-  return spaced.length === 0 ? 'Cash' : spaced.charAt(0).toUpperCase() + spaced.slice(1);
+  return spaced.length === 0 ? '现金' : spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
 const WEAPON_LABELS: Record<string, string> = {
-  pistol: 'Pistol',
-  smg: 'SMG',
-  shotgun: 'Shotgun',
-  rifle: 'Assault Rifle',
-  sniper: 'Sniper Rifle',
+  pistol: '手枪',
+  smg: '冲锋枪',
+  shotgun: '霰弹枪',
+  rifle: '突击步枪',
+  sniper: '狙击步枪',
+  fists: '拳头',
 };
 
 export function weaponLabel(id: string): string {

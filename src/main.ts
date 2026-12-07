@@ -1,9 +1,10 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Game } from './core/Game';
+import { preloadModels } from './gfx/ModelAssets';
 
 async function boot(): Promise<void> {
   // The compat build embeds the WASM; it must be initialised before any world exists.
-  await RAPIER.init();
+  await Promise.all([RAPIER.init(), preloadModels()]);
   const canvas = document.getElementById('game') as HTMLCanvasElement | null;
   if (!canvas) throw new Error('missing #game canvas');
   const game = new Game(canvas);

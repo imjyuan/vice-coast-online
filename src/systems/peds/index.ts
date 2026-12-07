@@ -16,6 +16,7 @@ import { PedConfig } from './config';
 import { toPedEvent } from './events';
 import { PedRenderer } from './PedRenderer';
 import { PedSpawner } from './PedSpawner';
+import { DialogueNpc } from './DialogueNpc';
 import './events';
 
 const SIM = PedConfig.sim;
@@ -51,6 +52,7 @@ export class PedSystem implements GameSystem, IPedsPeer {
   private debugAimPed: Ped | null = null;
   private debugAimTimer = 0;
   private debugAimSeconds = 0;
+  private dialogueNpc: DialogueNpc | null = null;
 
   constructor(private readonly game: Game) {
     this.pool = new Pool<Ped>(() => {
@@ -75,6 +77,7 @@ export class PedSystem implements GameSystem, IPedsPeer {
     this.spawner = new PedSpawner(game, this, this.rng);
     const playerPos = game.systems.has('player') ? game.player.position : ZERO;
     this.ctx = { game, playerPosition: playerPos, playerDistance: 0, peds: this, rng: this.rng, isNight: game.time.isNight };
+    this.dialogueNpc = new DialogueNpc(game);
     this.subscribe();
   }
 
@@ -96,7 +99,12 @@ export class PedSystem implements GameSystem, IPedsPeer {
     ped.spawn(type, palette, tmpV, opts?.heading ?? this.rng.range(0, Math.PI * 2), brain);
     ped.instanceIndex = this.renderer.acquire(palette);
     if (opts?.weaponId !== undefined) ped.weaponId = opts.weaponId;
-    else if (type.id === 'gang') ped.weaponId = this.rng.chance(PedConfig.gang.pistolChance) ? 'pistol' : null;
+    else if (type.id === 'gang' || type.id === 'dealer') {
+      ped.weaponId = this.rng.chance(0.75) ? (this.rng.chance(0.35) ? 'smg' : 'pistol') : null;
+    } else if (type.ambient && type.id !== 'elderly' && this.rng.chance(PedConfig.spawn.armedCivilianChance)) {
+      ped.weaponId = this.rng.chance(0.25) ? 'smg' : 'pistol';
+      ped.health = PedConfig.body.armedHealth;
+    }
     if (brain instanceof CivilianBrain) brain.reset(ped, this.ctx);
     this.live.push(ped);
     this.hash.insert(ped, ped.position.x, ped.position.z);
@@ -224,7 +232,8 @@ export class PedSystem implements GameSystem, IPedsPeer {
       ped.updateVisual(dt, alpha, dx * dx + dz * dz <= animR2);
       this.renderer.write(ped);
     }
-    this.renderer.commit();
+    this.renderer.commit(dt);
+    this.dialogueNpc?.update(dt);
     this.game.perf.set('peds', this.live.length);
     this.updateDebugAim(dt);
   }
@@ -298,29 +307,57 @@ export class PedSystem implements GameSystem, IPedsPeer {
   }
 
   private onVehicleContact(ped: Ped, vehicle: IVehicle): void {
-    if (!ped.isAlive || ped.ragdolled || ped.vehicle === vehicle || ped.state === 'knockedDown') return;
+    if (!ped.isAlive || ped.vehicle === vehicle) return;
     const speed = vehicle.state.speedMs;
+    const byPlayer = vehicle.driverEntity?.kind === 'player';
+    const v = vehicle.velocity;
+    const len = Math.hypot(v.x, v.z);
+    const direction = len > 1e-3 ? { x: v.x / len, y: 0, z: v.z / len } : undefined;
+
+    // Running over an already downed/ragdolled ped finishes them off and triggers kill attribution.
+    if (ped.ragdolled || ped.state === 'knockedDown') {
+      if (byPlayer && speed >= 3 && ped.sinceDamage > 0.25) {
+        const info = {
+          type: 'vehicle' as const,
+          amount: Math.max(95, speed * RD.damagePerMs),
+          source: 'player' as const,
+          direction,
+        };
+        if (!this.game.damage?.apply(ped, info)) ped.applyDamage(info);
+      }
+      return;
+    }
+
     if (speed >= RD.vehicleSpeedThreshold) {
-      const v = vehicle.velocity;
       tmpV.set(v.x * RD.impulsePerMs, v.y * RD.impulsePerMs + RD.upImpulse, v.z * RD.impulsePerMs);
       ped.ragdoll(tmpV);
       this.game.events.emit('ped:knockedDown', { ped, source: vehicle });
-      const len = Math.hypot(v.x, v.z);
       // Through the damage system so a fatal run-over emits `entity:killed` / `kill_ped`
       // (attributed to the player when they are driving), like every other kill.
       const info = {
         type: 'vehicle' as const,
         amount: speed * RD.damagePerMs,
-        source: vehicle.driverEntity?.kind === 'player' ? ('player' as const) : vehicle,
-        direction: len > 1e-3 ? { x: v.x / len, y: 0, z: v.z / len } : undefined,
+        source: byPlayer ? ('player' as const) : vehicle,
+        direction,
       };
       if (!this.game.damage?.apply(ped, info)) ped.applyDamage(info);
     } else {
       ped.knockDown(vehicle, speed);
+      if (byPlayer && speed >= 2.2) {
+        const info = {
+          type: 'vehicle' as const,
+          amount: speed * 18,
+          source: 'player' as const,
+          direction,
+        };
+        if (!this.game.damage?.apply(ped, info)) ped.applyDamage(info);
+      }
     }
   }
 
   dispose(): void {
+    this.dialogueNpc?.dispose();
+    this.dialogueNpc = null;
     for (const off of this.offs) off();
     this.offs.length = 0;
     for (let i = this.live.length - 1; i >= 0; i--) this.despawn(this.live[i]);

@@ -51,11 +51,11 @@ export class FullMap implements UiComponent {
     this.el.hidden = true;
     this.canvas = el('canvas');
     const side = el('div', 'fullmap-side');
-    side.append(el('div', 'fullmap-title', 'Vice City'), el('div', 'fullmap-sub', 'Leonida'));
+    side.append(el('div', 'fullmap-title', '罪恶都市'), el('div', 'fullmap-sub', '海滩与滨海城区'));
     this.legend = el('div', 'fullmap-legend');
     side.appendChild(this.legend);
     const hints = el('div', 'fullmap-hints');
-    hints.innerHTML = '<b>LMB</b> Set / clear waypoint<br><b>Drag</b> Pan<br><b>Wheel</b> Zoom<br><b>M</b> / <b>Esc</b> Close';
+    hints.innerHTML = '<b>左键</b> 设置 / 清除导航点<br><b>拖拽</b> 平移地图<br><b>滚轮</b> 缩放视图<br><b>M</b> / <b>Esc</b> 关闭地图';
     side.appendChild(hints);
     this.coords = el('div', 'fullmap-coords');
     this.el.append(this.canvas, side, this.coords);
@@ -120,7 +120,8 @@ export class FullMap implements UiComponent {
     this.visible = true;
     this.el.hidden = false;
     this.resize();
-    const p = this.game.state.playerPos;
+    const indoorLandmark = this.game.state.interior ? this.game.interiors?.framework.landmarkFor(this.game.state.interior) : undefined;
+    const p = indoorLandmark ? indoorLandmark.door : this.game.state.playerPos;
     this.view.wx = p.x;
     this.view.wz = p.z;
     this.view.zoom = F.startZoom * this.dpr;
@@ -200,9 +201,10 @@ export class FullMap implements UiComponent {
     drawStaticLayer(ctx, view, this.layer);
     drawWantedAreas(ctx, view, state.wanted, this.game.time.realElapsed);
     drawRoute(ctx, view, state.route, F.routeWidth * this.dpr, F.colors.route);
-    drawBlips(ctx, view, state.blips, F.blipSize * this.dpr, null, 0);
+    drawBlips(ctx, view, state.blips, (F.blipSize + 4) * this.dpr, null, 0, true);
     this.units.draw(ctx, view, 4000, 3 * this.dpr, 200);
-    const p = toScreen(view, state.playerPos.x, state.playerPos.z);
+    const indoorLandmark = state.interior ? this.game.interiors?.framework.landmarkFor(state.interior) : undefined;
+    const p = toScreen(view, indoorLandmark ? indoorLandmark.door.x : state.playerPos.x, indoorLandmark ? indoorLandmark.door.z : state.playerPos.z);
     // Heading 0 faces +Z (screen down): the screen angle of the forward vector (sin h, cos h).
     drawPlayerArrow(ctx, p.x, p.y, Math.atan2(Math.cos(state.playerHeading), Math.sin(state.playerHeading)), 9 * this.dpr);
   }

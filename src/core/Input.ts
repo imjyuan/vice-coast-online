@@ -39,7 +39,7 @@ export class Input {
       if (!this.enabled) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
-      if (e.code === 'Tab' || e.code === 'F3' || (e.code.startsWith('Digit') && e.altKey)) e.preventDefault();
+      if (e.code === 'Tab' || e.code === 'Space' || e.code === 'F3' || (e.code.startsWith('Digit') && e.altKey)) e.preventDefault();
       if (!this.down.has(e.code)) this.pressedThisFrame.add(e.code);
       this.down.add(e.code);
     });

@@ -51,6 +51,7 @@ export class Melee {
     const target = this.findTarget(pos);
     this.game.audio.play('weapon.melee.swing', { position: pos });
     if (target) {
+      this.game.camera?.shake(0.07, 0.12);
       const info: DamageInfo = {
         amount: M.damage,
         type: 'melee',

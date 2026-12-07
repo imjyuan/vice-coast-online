@@ -1,48 +1,45 @@
 import type { Recipe, RecipeTable } from './types';
 
-/** Soft blip: 5–20 ms attack, 80–200 ms decay. */
-function blip(freq: number, dur = 0.1, vol = 0.25, type: OscillatorType = 'sine'): Recipe {
+/** Soft blip: 5–20 ms attack, 60–140 ms decay. */
+function blip(freq: number, dur = 0.07, vol = 0.12, type: OscillatorType = 'sine'): Recipe {
   return { build: (s) => s.tone({ freq, dur, vol, type, attack: 0.008 }) };
 }
 
-function twoNote(a: number, b: number, step = 0.07, dur = 0.12, vol = 0.25, type: OscillatorType = 'sine', reverb = 0): Recipe {
+function twoNote(a: number, b: number, step = 0.06, dur = 0.10, vol = 0.13, type: OscillatorType = 'sine', reverb = 0): Recipe {
   return { reverb, build: (s) => s.arp(s.t, [a, b], step, dur, vol, type) };
 }
 
 function clickTone(clickHz: number, toneHz: number, toneDur: number, vol: number): Recipe {
   return {
     build: (s) => {
-      s.click(s.t, vol, clickHz, 4, 0.012);
-      s.tone({ freq: toneHz, dur: toneDur, vol: vol * 0.8, attack: 0.002 });
+      s.click(s.t, vol * 0.5, clickHz, 3, 0.01);
+      s.tone({ freq: toneHz, dur: toneDur, vol: vol * 0.5, attack: 0.004 });
     },
   };
 }
 
 export const UI_RECIPES: RecipeTable<'ui.'> = {
-  'ui.blip': blip(1200, 0.08),
-  'ui.select': twoNote(880, 1320, 0.06),
-  'ui.back': twoNote(1320, 880, 0.06),
+  'ui.blip': blip(680, 0.06, 0.10),
+  'ui.select': twoNote(587, 880, 0.055, 0.11, 0.13),
+  'ui.back': twoNote(784, 523, 0.055, 0.11, 0.12),
   'ui.open': {
     build: (s) => {
-      s.tone({ freq: 660, glideTo: 990, dur: 0.16, vol: 0.25, type: 'triangle', attack: 0.01 });
-      s.noiseBurst({ dur: 0.12, vol: 0.08, filter: 'bandpass', freq: 800, freqTo: 2400, q: 1 });
+      s.tone({ freq: 440, glideTo: 660, dur: 0.14, vol: 0.13, type: 'sine', attack: 0.01 });
     },
   },
   'ui.close': {
     build: (s) => {
-      s.tone({ freq: 990, glideTo: 660, dur: 0.16, vol: 0.25, type: 'triangle', attack: 0.01 });
-      s.noiseBurst({ dur: 0.12, vol: 0.08, filter: 'bandpass', freq: 2400, freqTo: 800, q: 1 });
+      s.tone({ freq: 660, glideTo: 440, dur: 0.14, vol: 0.13, type: 'sine', attack: 0.01 });
     },
   },
   'ui.error': {
     build: (s) => {
-      const lp = s.filter('lowpass', 600, 1);
-      s.tone({ freq: 110, dur: 0.3, vol: 0.3, type: 'square', shape: 'hold', attack: 0.01, release: 0.04, dest: lp });
-      s.tone({ freq: 115, dur: 0.3, vol: 0.2, type: 'square', shape: 'hold', attack: 0.01, release: 0.04, dest: lp });
+      const lp = s.filter('lowpass', 420, 0.8);
+      s.tone({ freq: 180, glideTo: 130, dur: 0.18, vol: 0.16, type: 'triangle', attack: 0.008, dest: lp });
     },
   },
-  'ui.notification': twoNote(988, 1319, 0.09, 0.25, 0.25, 'sine', 0.2),
-  'ui.notification.money': { reverb: 0.15, build: (s) => s.arp(s.t, [1175, 1568, 1976], 0.05, 0.22, 0.25) },
+  'ui.notification': twoNote(659, 880, 0.08, 0.18, 0.14, 'sine', 0.15),
+  'ui.notification.money': { reverb: 0.12, build: (s) => s.arp(s.t, [659, 784, 988], 0.05, 0.18, 0.14) },
   'ui.wheel.open': {
     build: (s) => {
       s.noiseBurst({ dur: 0.25, vol: 0.12, filter: 'bandpass', freq: 300, freqTo: 1500, q: 1, attack: 0.05 });

@@ -1,4 +1,20 @@
-import { BoxGeometry, Color, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type BufferGeometry } from 'three';
+import {
+  AnimationAction,
+  AnimationClip,
+  AnimationMixer,
+  Box3,
+  BoxGeometry,
+  Color,
+  Group,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  Quaternion,
+  Vector3,
+  type BufferGeometry,
+} from 'three';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { cloneWeaponModel, getLoadedAnimations, getLoadedModel, retargetClipStripPrefix } from './ModelAssets';
 
 /**
  * PedBuilder: a six-part low-poly human (head, torso, two arms, two legs) built
@@ -27,6 +43,20 @@ export interface PedPose {
   handsUp: boolean;
   /** 0 = upright, 1 = lying on the back (death tip-over). */
   fallen: number;
+  /** 0..1 punch swing progress (optional). */
+  punch?: number;
+  /** Guard / block pose (optional). */
+  blocking?: boolean;
+  /** Airborne jump pose (optional). */
+  jumping?: boolean;
+  /** Seated driving pose inside/on a vehicle (optional). */
+  driving?: boolean;
+  /** Steering wheel input -1..1 while driving (optional). */
+  steer?: number;
+  /** Swimming in water (optional). */
+  swimming?: boolean;
+  /** Currently equipped weapon id for visible held 3D gun (optional). */
+  weaponId?: string | null;
 }
 
 export interface PedRig {
@@ -40,6 +70,27 @@ export interface PedRig {
   /** Meshes in draw order: head, torso, armL, armR, legL, legR. */
   meshes: Mesh[];
   palette: PedPalette;
+  isCustomModel?: boolean;
+  baseY?: { torso: number; head: number; armL: number; armR: number };
+  rpmAnim?: {
+    mixer: AnimationMixer;
+    actions: {
+      idle: AnimationAction | null;
+      walk: AnimationAction | null;
+      run: AnimationAction | null;
+      jump?: AnimationAction | null;
+      punch?: AnimationAction | null;
+      block?: AnimationAction | null;
+      drive?: AnimationAction | null;
+      swimIdle?: AnimationAction | null;
+      swimFwd?: AnimationAction | null;
+      aim?: AnimationAction | null;
+    };
+    state: 'idle' | 'walk' | 'run' | 'jump' | 'punch' | 'block' | 'drive' | 'swimIdle' | 'swimFwd' | 'aim';
+    gunMount?: Group;
+    gunMesh?: Group | null;
+    weaponId?: string | null;
+  };
 }
 
 export const PED_DIMS = {
@@ -85,7 +136,325 @@ function material(color: number): MeshStandardMaterial {
   return new MeshStandardMaterial({ color: new Color(color), roughness: 0.85, metalness: 0.0 });
 }
 
-export function buildPed(palette: PedPalette): PedRig {
+function buildRpmPlayerRig(palette: PedPalette): PedRig | null {
+  const src = getLoadedModel('player_rpm');
+  if (!src) return null;
+  const root = new Group();
+  const inner = cloneSkinned(src) as Group;
+  const box = new Box3().setFromObject(inner);
+  const h = box.max.y - box.min.y;
+  const s = h > 0.1 ? 1.78 / h : 1;
+  inner.scale.setScalar(s);
+  inner.position.y = -box.min.y * s;
+
+  const meshes: Mesh[] = [];
+  inner.traverse((c) => {
+    const m = c as Mesh;
+    if (m.isMesh) {
+      m.castShadow = true;
+      m.receiveShadow = false;
+      meshes.push(m);
+    }
+  });
+  root.add(inner);
+
+  const soldierClips = getLoadedAnimations('npc_soldier');
+  const findClip = (re: RegExp): AnimationClip | null => soldierClips.find((c) => re.test(c.name)) ?? null;
+  const idleRaw = findClip(/idle/i) ?? soldierClips[0] ?? null;
+  const walkRaw = findClip(/walk/i) ?? idleRaw;
+  const runRaw = findClip(/run/i) ?? walkRaw;
+
+  const mixer = new AnimationMixer(inner);
+  const idle = idleRaw ? mixer.clipAction(retargetClipStripPrefix(idleRaw)) : null;
+  const walk = walkRaw ? mixer.clipAction(retargetClipStripPrefix(walkRaw)) : null;
+  const run = runRaw ? mixer.clipAction(retargetClipStripPrefix(runRaw)) : null;
+  idle?.play();
+
+  const dummyMesh = meshes[0] ?? new Mesh();
+  const dummyGroup = new Group();
+  return {
+    root,
+    head: dummyMesh,
+    torso: dummyMesh,
+    armL: dummyGroup,
+    armR: dummyGroup,
+    legL: dummyGroup,
+    legR: dummyGroup,
+    meshes,
+    palette,
+    isCustomModel: true,
+    rpmAnim: { mixer, actions: { idle, walk, run }, state: 'idle' },
+  };
+}
+
+function findBone(root: Group, suffix: string): Group | null {
+  let found: Group | null = null;
+  root.traverse((o) => {
+    if (!found && (o.name === suffix || o.name.endsWith(`:${suffix}`) || o.name === `mixamorig${suffix}`)) {
+      found = o as Group;
+    }
+  });
+  return found;
+}
+
+/** Applies procedural punch & block bone offsets on top of a skinned skeleton after mixer.update(). */
+export function applyCombatBonePose(root: Group, pose: PedPose): void {
+  const p = pose.punch ?? 0;
+  const blocking = pose.blocking === true;
+  if (p <= 0 && !blocking) return;
+
+  const rArm = findBone(root, 'RightArm');
+  const rFore = findBone(root, 'RightForeArm');
+  const lArm = findBone(root, 'LeftArm');
+  const lFore = findBone(root, 'LeftForeArm');
+  const spine = findBone(root, 'Spine1');
+
+  if (p > 0) {
+    const s = Math.sin(p * Math.PI);
+    if (rArm) {
+      rArm.rotation.x -= s * 1.45;
+      rArm.rotation.z -= s * 0.25;
+    }
+    if (rFore) rFore.rotation.x -= s * 0.35;
+    if (lArm) lArm.rotation.x -= s * 0.55;
+    if (spine) spine.rotation.y += s * 0.38;
+  } else if (blocking) {
+    if (rArm) {
+      rArm.rotation.x -= 1.05;
+      rArm.rotation.z += 0.35;
+    }
+    if (rFore) rFore.rotation.x -= 1.35;
+    if (lArm) {
+      lArm.rotation.x -= 1.05;
+      lArm.rotation.z -= 0.35;
+    }
+    if (lFore) lFore.rotation.x -= 1.35;
+  }
+}
+
+/** Applies a seated driving pose (bent hips/knees + hands on steering wheel) on top of a skinned rig. */
+export function applyDrivingBonePose(root: Group, pose: PedPose): void {
+  if (!pose.driving) return;
+  const steer = pose.steer ?? 0;
+  const lThigh = findBone(root, 'LeftUpLeg');
+  const rThigh = findBone(root, 'RightUpLeg');
+  const lShin = findBone(root, 'LeftLeg');
+  const rShin = findBone(root, 'RightLeg');
+  const lArm = findBone(root, 'LeftArm');
+  const rArm = findBone(root, 'RightArm');
+  const lFore = findBone(root, 'LeftForeArm');
+  const rFore = findBone(root, 'RightForeArm');
+  const spine = findBone(root, 'Spine');
+
+  // Seated legs (thighs forward, shins down)
+  if (lThigh) lThigh.rotation.x = -1.35;
+  if (rThigh) rThigh.rotation.x = -1.35;
+  if (lShin) lShin.rotation.x = 1.35;
+  if (rShin) rShin.rotation.x = 1.35;
+  if (spine) spine.rotation.x = -0.12;
+
+  // Arms forward holding steering wheel, rotating subtly with steer
+  if (lArm) {
+    lArm.rotation.x = -0.88 - steer * 0.14;
+    lArm.rotation.z = -0.22;
+  }
+  if (rArm) {
+    rArm.rotation.x = -0.88 + steer * 0.14;
+    rArm.rotation.z = 0.22;
+  }
+  if (lFore) lFore.rotation.x = -0.52;
+  if (rFore) rFore.rotation.x = -0.52;
+}
+
+function buildHeroinePlayerRig(palette: PedPalette): PedRig | null {
+  const key = getLoadedModel('player_heroine') ? 'player_heroine' : 'player_main';
+  const src = getLoadedModel(key);
+  if (!src) return null;
+  const root = new Group();
+  const inner = cloneSkinned(src) as Group;
+  const box = new Box3().setFromObject(inner);
+  const h = box.max.y - box.min.y;
+  const s = h > 0.1 ? 1.68 / h : 1;
+  inner.scale.setScalar(s);
+  inner.position.y = -box.min.y * s;
+
+  const meshes: Mesh[] = [];
+  inner.traverse((c) => {
+    const m = c as Mesh;
+    if (m.isMesh) {
+      m.castShadow = true;
+      m.receiveShadow = false;
+      meshes.push(m);
+    }
+  });
+  root.add(inner);
+
+  const clips = getLoadedAnimations(key);
+  const findClip = (re: RegExp): AnimationClip | null => clips.find((c) => re.test(c.name)) ?? null;
+  const idleRaw = findClip(/^Idle_Loop$/i) ?? findClip(/idle/i) ?? clips[0] ?? null;
+  const walkRaw = findClip(/^Walk_Formal_Loop$/i) ?? findClip(/^Walk_Loop$/i) ?? findClip(/walk/i) ?? idleRaw;
+  const runRaw = findClip(/^Sprint_Loop$/i) ?? findClip(/jog|run/i) ?? walkRaw;
+  const jumpRaw = findClip(/^Jump_Loop$/i) ?? findClip(/jump/i);
+  const punchRaw = findClip(/^Punch_Jab$/i) ?? findClip(/punch/i);
+  const blockRaw = findClip(/^Sword_Idle$/i) ?? findClip(/block|guard/i);
+  const driveRaw = findClip(/^Driving_Loop$/i) ?? findClip(/^Sitting_Idle_Loop$/i);
+  const swimIdleRaw = findClip(/^Swim_Idle_Loop$/i) ?? findClip(/swim.*idle/i);
+  const swimFwdRaw = findClip(/^Swim_Fwd_Loop$/i) ?? findClip(/swim/i) ?? swimIdleRaw;
+  const aimRaw = findClip(/^Pistol_Aim_Neutral$/i) ?? findClip(/^Pistol_Idle_Loop$/i);
+
+  const mixer = new AnimationMixer(inner);
+  const idle = idleRaw ? mixer.clipAction(idleRaw) : null;
+  const walk = walkRaw ? mixer.clipAction(walkRaw) : null;
+  const run = runRaw ? mixer.clipAction(runRaw) : null;
+  const jump = jumpRaw ? mixer.clipAction(jumpRaw) : null;
+  const punch = punchRaw ? mixer.clipAction(punchRaw) : null;
+  const block = blockRaw ? mixer.clipAction(blockRaw) : null;
+  const drive = driveRaw ? mixer.clipAction(driveRaw) : null;
+  const swimIdle = swimIdleRaw ? mixer.clipAction(swimIdleRaw) : null;
+  const swimFwd = swimFwdRaw ? mixer.clipAction(swimFwdRaw) : null;
+  const aim = aimRaw ? mixer.clipAction(aimRaw) : null;
+  idle?.play();
+
+  const handBone = findBone(inner, 'DEF-hand.R') ?? findBone(inner, 'RightHand');
+  const gunMount = new Group();
+  if (handBone) {
+    gunMount.scale.setScalar(1 / s);
+    gunMount.position.set(0, 0.06 / s, 0.02 / s);
+    gunMount.rotation.set(Math.PI / 2, 0, 0);
+    handBone.add(gunMount);
+  } else {
+    gunMount.position.set(-0.24, 1.15, 0.32);
+    root.add(gunMount);
+  }
+
+  const dummyMesh = meshes[0] ?? new Mesh();
+  const dummyGroup = new Group();
+  return {
+    root,
+    head: dummyMesh,
+    torso: dummyMesh,
+    armL: dummyGroup,
+    armR: dummyGroup,
+    legL: dummyGroup,
+    legR: dummyGroup,
+    meshes,
+    palette,
+    isCustomModel: true,
+    rpmAnim: {
+      mixer,
+      actions: { idle, walk, run, jump, punch, block, drive, swimIdle, swimFwd, aim },
+      state: 'idle',
+      gunMount,
+      gunMesh: null,
+      weaponId: null,
+    },
+  };
+}
+
+function buildXbotPlayerRig(palette: PedPalette): PedRig | null {
+  const src = getLoadedModel('player_xbot');
+  if (!src) return null;
+  const root = new Group();
+  const inner = cloneSkinned(src) as Group;
+  const box = new Box3().setFromObject(inner);
+  const h = box.max.y - box.min.y;
+  const s = h > 0.1 ? 1.78 / h : 1;
+  inner.scale.setScalar(s);
+  inner.position.y = -box.min.y * s;
+
+  const meshes: Mesh[] = [];
+  inner.traverse((c) => {
+    const m = c as Mesh;
+    if (m.isMesh) {
+      m.castShadow = true;
+      m.receiveShadow = false;
+      meshes.push(m);
+    }
+  });
+  root.add(inner);
+
+  const clips = getLoadedAnimations('player_xbot');
+  const findClip = (re: RegExp): AnimationClip | null => clips.find((c) => re.test(c.name)) ?? null;
+  const idleRaw = findClip(/idle/i) ?? clips[0] ?? null;
+  const walkRaw = findClip(/walk/i) ?? idleRaw;
+  const runRaw = findClip(/run/i) ?? walkRaw;
+
+  const mixer = new AnimationMixer(inner);
+  const idle = idleRaw ? mixer.clipAction(idleRaw) : null;
+  const walk = walkRaw ? mixer.clipAction(walkRaw) : null;
+  const run = runRaw ? mixer.clipAction(runRaw) : null;
+  idle?.play();
+
+  const dummyMesh = meshes[0] ?? new Mesh();
+  const dummyGroup = new Group();
+  return {
+    root,
+    head: dummyMesh,
+    torso: dummyMesh,
+    armL: dummyGroup,
+    armR: dummyGroup,
+    legL: dummyGroup,
+    legR: dummyGroup,
+    meshes,
+    palette,
+    isCustomModel: true,
+    rpmAnim: { mixer, actions: { idle, walk, run }, state: 'idle' },
+  };
+}
+
+function buildGlbPlayerRig(palette: PedPalette): PedRig | null {
+  const heroine = buildHeroinePlayerRig(palette);
+  if (heroine) return heroine;
+  const xbot = buildXbotPlayerRig(palette);
+  if (xbot) return xbot;
+  const rpm = buildRpmPlayerRig(palette);
+  if (rpm) return rpm;
+  const src = getLoadedModel('player');
+  if (!src) return null;
+  const root = src.clone(true);
+  const head = root.getObjectByName('head') as Mesh | undefined;
+  const torso = root.getObjectByName('torso') as Mesh | undefined;
+  const armL = root.getObjectByName('armL') as Group | undefined;
+  const armR = root.getObjectByName('armR') as Group | undefined;
+  const legL = root.getObjectByName('legL') as Group | undefined;
+  const legR = root.getObjectByName('legR') as Group | undefined;
+  if (!head || !torso || !armL || !armR || !legL || !legR) return null;
+
+  const meshes: Mesh[] = [];
+  root.traverse((c) => {
+    const m = c as Mesh;
+    if (m.isMesh) {
+      m.castShadow = true;
+      m.receiveShadow = false;
+      meshes.push(m);
+    }
+  });
+
+  return {
+    root,
+    head,
+    torso,
+    armL,
+    armR,
+    legL,
+    legR,
+    meshes,
+    palette,
+    isCustomModel: true,
+    baseY: {
+      torso: torso.position.y,
+      head: head.position.y,
+      armL: armL.position.y,
+      armR: armR.position.y,
+    },
+  };
+}
+
+export function buildPed(palette: PedPalette, usePlayerModel = false): PedRig {
+  if (usePlayerModel) {
+    const custom = buildGlbPlayerRig(palette);
+    if (custom) return custom;
+  }
   const g = pedPartGeometries();
   const d = PED_DIMS;
   const root = new Group();
@@ -138,7 +507,74 @@ export function buildPed(palette: PedPalette): PedRig {
 }
 
 /** Applies a pose to the rig. Cheap enough to call every frame for the player. */
-export function animatePed(rig: PedRig, pose: PedPose): void {
+export function animatePed(rig: PedRig, pose: PedPose, dt = 0): void {
+  if (rig.rpmAnim) {
+    const hasDriveClip = Boolean(rig.rpmAnim.actions.drive);
+    const hasJumpClip = Boolean(rig.rpmAnim.actions.jump);
+    const hasPunchClip = Boolean(rig.rpmAnim.actions.punch);
+    const hasBlockClip = Boolean(rig.rpmAnim.actions.block);
+    const hasSwimIdleClip = Boolean(rig.rpmAnim.actions.swimIdle);
+    const hasSwimFwdClip = Boolean(rig.rpmAnim.actions.swimFwd);
+    const hasAimClip = Boolean(rig.rpmAnim.actions.aim);
+    const nextState: 'idle' | 'walk' | 'run' | 'jump' | 'punch' | 'block' | 'drive' | 'swimIdle' | 'swimFwd' | 'aim' =
+      pose.driving && hasDriveClip
+        ? 'drive'
+        : pose.swimming && (hasSwimFwdClip || hasSwimIdleClip)
+          ? pose.speed01 >= 0.12 && hasSwimFwdClip
+            ? 'swimFwd'
+            : hasSwimIdleClip
+              ? 'swimIdle'
+              : 'swimFwd'
+          : (pose.punch ?? 0) > 0 && hasPunchClip
+            ? 'punch'
+            : pose.blocking && hasBlockClip
+              ? 'block'
+              : pose.jumping && hasJumpClip
+                ? 'jump'
+                : pose.aiming && hasAimClip && pose.speed01 < 0.08
+                  ? 'aim'
+                  : pose.speed01 >= 0.6
+                    ? 'run'
+                    : pose.speed01 >= 0.08
+                      ? 'walk'
+                      : 'idle';
+    if (rig.rpmAnim.gunMount) {
+      const wantGun = !pose.driving && !pose.swimming && pose.fallen <= 0 && pose.weaponId && pose.weaponId !== 'fists' ? pose.weaponId : null;
+      if (wantGun !== rig.rpmAnim.weaponId) {
+        if (rig.rpmAnim.gunMesh) {
+          rig.rpmAnim.gunMount.remove(rig.rpmAnim.gunMesh);
+          rig.rpmAnim.gunMesh = null;
+        }
+        rig.rpmAnim.weaponId = wantGun;
+        if (wantGun) {
+          const gun = cloneWeaponModel(wantGun);
+          if (gun) {
+            rig.rpmAnim.gunMount.add(gun);
+            rig.rpmAnim.gunMesh = gun;
+          }
+        }
+      }
+    }
+    if (nextState !== rig.rpmAnim.state) {
+      const prev = rig.rpmAnim.actions[rig.rpmAnim.state];
+      const next = rig.rpmAnim.actions[nextState];
+      if (next) {
+        next.reset().setEffectiveWeight(1).play();
+        if (prev && prev !== next) prev.crossFadeTo(next, 0.16, false);
+      }
+      rig.rpmAnim.state = nextState;
+    }
+    const animDt = pose.swimming ? dt * (0.85 + 0.55 * pose.speed01) : dt;
+    if (animDt > 0) rig.rpmAnim.mixer.update(animDt);
+    if (pose.driving && !hasDriveClip) {
+      applyDrivingBonePose(rig.root, pose);
+    } else if (!pose.driving && !pose.swimming && !hasPunchClip && !hasBlockClip) {
+      applyCombatBonePose(rig.root, pose);
+    }
+    rig.root.rotation.x = -pose.fallen * (Math.PI / 2);
+    if (pose.fallen > 0) rig.root.position.y += pose.fallen * 0.15;
+    return;
+  }
   const swing = 0.15 + 0.75 * pose.speed01;
   const s = Math.sin(pose.phase) * swing;
   const legLift = Math.max(0, Math.cos(pose.phase)) * 0.15 * pose.speed01;
@@ -150,6 +586,10 @@ export function animatePed(rig: PedRig, pose: PedPose): void {
   if (pose.handsUp) {
     rig.armL.rotation.set(Math.PI - 0.15, 0, 0.25);
     rig.armR.rotation.set(Math.PI - 0.15, 0, -0.25);
+  } else if ((pose.punch ?? 0) > 0) {
+    const p = Math.sin((pose.punch ?? 0) * Math.PI);
+    rig.armR.rotation.set(p * 1.45, 0, -0.15);
+    rig.armL.rotation.set(-p * 0.4, 0, 0.2);
   } else if (pose.aiming) {
     rig.armR.rotation.set(Math.PI / 2 - 0.1, 0, -0.12);
     rig.armL.rotation.set(Math.PI / 2 - 0.25, 0, 0.35);
@@ -160,20 +600,22 @@ export function animatePed(rig: PedRig, pose: PedPose): void {
 
   const bob = Math.abs(Math.sin(pose.phase)) * 0.04 * pose.speed01 + legLift * 0.3;
   const lean = 0.08 * pose.speed01;
-  rig.torso.position.y = PED_DIMS.hipY + PED_DIMS.torso.h / 2 + bob;
-  rig.head.position.y = PED_DIMS.headY + bob;
-  rig.armL.position.y = PED_DIMS.shoulderY + bob;
-  rig.armR.position.y = PED_DIMS.shoulderY + bob;
+  const by = rig.baseY;
+  rig.torso.position.y = (by ? by.torso : PED_DIMS.hipY + PED_DIMS.torso.h / 2) + bob;
+  rig.head.position.y = (by ? by.head : PED_DIMS.headY) + bob;
+  rig.armL.position.y = (by ? by.armL : PED_DIMS.shoulderY) + bob;
+  rig.armR.position.y = (by ? by.armR : PED_DIMS.shoulderY) + bob;
   rig.torso.rotation.x = lean;
   rig.head.rotation.x = -lean * 0.5;
 
   // Death tip-over: rotate the whole rig backwards around the feet.
   rig.root.rotation.x = -pose.fallen * (Math.PI / 2);
-  rig.root.position.y = pose.fallen * 0.15;
+  if (pose.fallen > 0) rig.root.position.y += pose.fallen * 0.15;
 }
 
 export function setPedPalette(rig: PedRig, palette: PedPalette): void {
   rig.palette = palette;
+  if (rig.isCustomModel) return;
   (rig.head.material as MeshStandardMaterial).color.set(palette.skin);
   (rig.torso.material as MeshStandardMaterial).color.set(palette.shirt);
   for (const arm of [rig.armL, rig.armR]) {

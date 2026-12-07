@@ -21,13 +21,13 @@ export class SettingsPanel {
     this.el = el('div', 'settings');
     const { sensitivityMin, sensitivityMax } = UiConfig.settings;
     this.el.append(
-      this.slider('Mouse sensitivity', 'mouseSensitivity', sensitivityMin, sensitivityMax, (v) => `${Math.round((v / sensitivityMax) * 100)}`),
-      this.slider('Master volume', 'masterVolume', 0, 1, percent),
-      this.slider('Effects volume', 'sfxVolume', 0, 1, percent),
-      this.slider('Music volume', 'musicVolume', 0, 1, percent),
-      this.toggle('Aim assist', 'aimAssist'),
-      this.toggle('Shadows', 'shadows'),
-      el('div', 'settings-note', 'Settings apply immediately and persist between sessions.'),
+      this.slider('鼠标灵敏度', 'mouseSensitivity', sensitivityMin, sensitivityMax, (v) => `${Math.round((v / sensitivityMax) * 100)}`),
+      this.slider('主音量', 'masterVolume', 0, 1, percent),
+      this.slider('音效音量', 'sfxVolume', 0, 1, percent),
+      this.slider('音乐音量', 'musicVolume', 0, 1, percent),
+      this.toggle('辅助瞄准', 'aimAssist'),
+      this.toggle('实时阴影', 'shadows'),
+      el('div', 'settings-note', '设置将立即生效并自动保存。'),
     );
   }
 
@@ -59,7 +59,7 @@ export class SettingsPanel {
     const row = el('div', 'settings-row');
     const button = el('button', 'settings-toggle');
     const render = (): void => {
-      button.textContent = this.data[key] ? 'ON' : 'OFF';
+      button.textContent = this.data[key] ? '开启' : '关闭';
       button.classList.toggle('on', this.data[key]);
     };
     render();

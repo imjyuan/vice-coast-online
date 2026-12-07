@@ -44,7 +44,7 @@ export interface Entity {
   isAlive: boolean;
 }
 
-export type DamageType = 'bullet' | 'melee' | 'explosion' | 'vehicle' | 'fall' | 'fire';
+export type DamageType = 'bullet' | 'melee' | 'explosion' | 'vehicle' | 'fall' | 'fire' | 'drown';
 export type BodyPart = 'head' | 'body' | 'limb';
 
 export interface DamageInfo {

@@ -133,7 +133,7 @@ export class PickupSystem implements GameSystem, IPickupsPeer {
       p.position.y = p.baseY + Math.sin(p.age * C.bobFrequency + p.spin) * C.bobAmplitude;
       const remaining = C.lifetime - p.age;
       const blink = remaining < C.blinkBefore && Math.sin(remaining * 12) < 0;
-      this.renderer.write(meshKindOf(p.pickupKind), p.instanceIndex, p.position.x, p.position.y, p.position.z, p.spin + p.age * C.spinSpeed, blink ? 0.6 : 1);
+      this.renderer.write(meshKindOf(p.pickupKind), p.instanceIndex, p.position.x, p.position.y, p.position.z, p.spin + p.age * C.spinSpeed, blink ? 0.6 : 1, p.weaponId);
     }
     this.renderer.commit();
     this.game.perf.set('pickups', this.live.length);

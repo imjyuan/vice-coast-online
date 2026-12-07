@@ -214,6 +214,19 @@ export class Interiors {
     return true;
   }
 
+  /** Synchronously exits the active interior without fading (used when respawning after dying indoors). */
+  forceExit(): void {
+    const id = this.current;
+    if (!id) return;
+    this.deactivate(id);
+    this.game.worldRoot.visible = true;
+    this.current = null;
+    this.game.state.interior = null;
+    this.transitioning = false;
+    this.fadeEl?.classList.remove('visible');
+    this.game.events.emit('interior:exited', { id });
+  }
+
   private deactivate(id: string): void {
     const root = this.roots.get(id);
     if (root) root.visible = false;

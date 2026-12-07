@@ -136,10 +136,10 @@ export class DayNight {
     const u = this.sky.material.uniforms;
     (u.sunPosition.value as Vector3).copy(this.sunDirection);
     const duskness = 1 - MathUtils.smoothstep(e, 0.0, 0.3);
-    u.turbidity.value = isDay ? 3 + 5 * duskness : 2;
-    u.rayleigh.value = isDay ? 1.2 + 2.3 * duskness : 0.35;
-    u.mieCoefficient.value = isDay ? 0.004 + 0.02 * duskness : 0.002;
-    u.mieDirectionalG.value = isDay ? 0.8 + 0.13 * duskness : 0.7;
+    u.turbidity.value = isDay ? 2.2 + 2.5 * duskness : 1.5;
+    u.rayleigh.value = isDay ? 1.0 + 1.4 * duskness : 0.3;
+    u.mieCoefficient.value = isDay ? 0.002 + 0.004 * duskness : 0.001;
+    u.mieDirectionalG.value = isDay ? 0.72 + 0.08 * duskness : 0.65;
 
     sampleKeys(HORIZON_KEYS, e, this.horizonColor);
     this.fog.color.copy(this.horizonColor);

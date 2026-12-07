@@ -117,22 +117,29 @@ export function drawBlips(
   size: number,
   rim: ScreenRect | null,
   rimMargin: number,
+  showLabels = false,
 ): void {
+  const iconFont = `bold ${Math.round(size * 0.66)}px "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif`;
+  const labelFont = `bold ${Math.max(10, Math.round(size * 0.62))}px "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif`;
+  const labelsToDraw: { x: number; y: number; text: string; color: string }[] = [];
+
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `bold ${Math.round(size * 0.72)}px Impact, "Arial Narrow", Arial, sans-serif`;
+  ctx.font = iconFont;
   for (const b of blips) {
     const style = BLIP_STYLES[b.kind];
     if (!style) continue;
     const p = toScreen(view, b.position.x, b.position.z);
     let x = p.x;
     let y = p.y;
+    let clamped = false;
     if (rim) {
       const inside = x >= rim.x0 && x <= rim.x1 && y >= rim.y0 && y <= rim.y1;
       if (!inside) {
         if (!style.pinToRim) continue;
         x = Math.min(rim.x1 - rimMargin, Math.max(rim.x0 + rimMargin, x));
         y = Math.min(rim.y1 - rimMargin, Math.max(rim.y0 + rimMargin, y));
+        clamped = true;
       }
     }
     switch (style.shape) {
@@ -150,17 +157,49 @@ export function drawBlips(
         break;
       case 'square': {
         const half = size / 2;
-        ctx.fillStyle = 'rgba(0,0,0,0.75)';
-        ctx.fillRect(x - half - 1, y - half - 1, size + 2, size + 2);
+        const r = Math.max(2, size * 0.22);
+        ctx.fillStyle = 'rgba(0,0,0,0.88)';
+        ctx.beginPath();
+        ctx.roundRect(x - half - 1.5, y - half - 1.5, size + 3, size + 3, r + 1);
+        ctx.fill();
         ctx.fillStyle = style.color;
-        ctx.fillRect(x - half, y - half, size, size);
+        ctx.beginPath();
+        ctx.roundRect(x - half, y - half, size, size, r);
+        ctx.fill();
         const glyph = style.glyph === 'label' ? (b.label ? b.label.charAt(0).toUpperCase() : '!') : style.glyph;
         if (glyph) {
           ctx.fillStyle = style.glyphColor;
           ctx.fillText(glyph, x, y + 0.5);
         }
+        if (showLabels && !clamped && b.label) {
+          labelsToDraw.push({ x, y: y + half + Math.max(8, size * 0.58), text: b.label, color: style.color });
+        }
         break;
       }
+    }
+  }
+
+  // Draw crisp pill name tags above all icons so every location on the Full Map is unmistakable at a glance.
+  if (labelsToDraw.length > 0) {
+    ctx.font = labelFont;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const padX = Math.max(5, size * 0.32);
+    const pillH = Math.max(15, size * 0.92);
+    for (const item of labelsToDraw) {
+      const tw = ctx.measureText(item.text).width;
+      const pw = tw + padX * 2;
+      const px = item.x - pw / 2;
+      const py = item.y - pillH / 2;
+      ctx.fillStyle = 'rgba(8, 12, 20, 0.86)';
+      ctx.beginPath();
+      ctx.roundRect(px, py, pw, pillH, pillH * 0.42);
+      ctx.fill();
+      ctx.strokeStyle = item.color;
+      ctx.lineWidth = Math.max(1, size * 0.08);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(item.text, item.x, item.y + 0.5);
     }
   }
 }

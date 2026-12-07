@@ -45,6 +45,7 @@ export class RobberySystem implements GameSystem, IRobberyPeer {
       ev.on('weapon:fired', ({ shooter }) => {
         if (shooter === 'player') this.onPlayerShot();
       }),
+      ev.on('ped:died', ({ ped }) => this.onClerkKilled(ped)),
       ev.on('interior:exited', ({ id }) => this.onExited(id)),
       ev.on('player:died', () => this.abort()),
     );
@@ -131,6 +132,46 @@ export class RobberySystem implements GameSystem, IRobberyPeer {
     this.game.ui?.progressBar.show('Filling bag', 0);
     this.game.events.emit('robbery:started', { storeId });
     return true;
+  }
+
+  private onClerkKilled(ped: IPed): void {
+    const shops = this.shops;
+    const store = shops?.activeStore();
+    if (!shops || !store || !store.def.registerCash || store.clerk !== ped) return;
+    if (this.active?.completed) return;
+
+    // Killing the shopkeeper immediately bursts open the cash register (and gun racks in a gun store)!
+    const range = store.def.registerCash;
+    const baseAmount = Math.round(this.rng.int(range.min, range.max) / 10) * 10;
+    const amount = store.def.kind === 'gun' ? baseAmount + 1200 : baseAmount;
+    shops.worldPoint(store.layout.register, this.tmp);
+    if (store.def.kind === 'gun') {
+      // Spawn cash & display guns right on the customer side of the glass case so the player can grab them easily.
+      this.game.pickups?.spawn('cash', { x: this.tmp.x - 1.8, y: this.tmp.y, z: this.tmp.z + 1.65 }, amount);
+      const lootGuns: Array<['smg' | 'shotgun' | 'rifle', number, number]> = [
+        ['smg', -3.0, 45],
+        ['shotgun', -1.8, 16],
+        ['rifle', -0.6, 60],
+      ];
+      for (const [wid, dx, ammo] of lootGuns) {
+        this.game.pickups?.spawn('weapon', { x: this.tmp.x + dx, y: this.tmp.y, z: this.tmp.z + 2.2 }, ammo, wid);
+      }
+    } else {
+      this.game.pickups?.spawn('cash', this.tmp, amount);
+    }
+
+    shops.closeStore(store.def.id);
+    this.game.ui?.progressBar.hide();
+    this.active = null;
+    this.pendingCrime = store;
+    this.game.audio.play('register.cash');
+    this.game.audio.play('robbery.complete');
+    const msg =
+      store.def.kind === 'gun'
+        ? `已击杀枪店老板！洗劫收银台 $${amount.toLocaleString('en-US')} 并爆出展示枪械！`
+        : `已击杀店员！洗劫收银台 $${amount.toLocaleString('en-US')}，快撤离！`;
+    this.game.events.emit('notification', { text: msg, kind: 'money' });
+    this.game.events.emit('robbery:completed', { storeId: store.def.id, amount });
   }
 
   private onPlayerShot(): void {

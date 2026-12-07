@@ -101,8 +101,12 @@ export class Hitscan {
     outEnd: Vector3,
     damageMultiplier = 1,
   ): Entity | null {
+    const groups =
+      shooter === 'player'
+        ? Groups.STATIC | Groups.VEHICLE | Groups.PED
+        : Groups.STATIC | Groups.VEHICLE | Groups.PED | Groups.PLAYER;
     const h = this.game.physics.raycastInto(this.hit, origin, dir, def.range, {
-      groups: Groups.STATIC | Groups.VEHICLE | Groups.PED,
+      groups,
       exclude: exclude ?? undefined,
     });
     if (!h) {

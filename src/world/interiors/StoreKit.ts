@@ -1,3 +1,4 @@
+import type { Collider } from '@dimforge/rapier3d-compat';
 import {
   BoxGeometry,
   CanvasTexture,
@@ -15,6 +16,7 @@ import {
   type Material,
 } from 'three';
 import type { V3 } from '../../core/entities';
+import { Groups } from '../../physics/Physics';
 import type { InteriorBuildContext } from './Interiors';
 
 /**
@@ -65,6 +67,7 @@ export class StoreKit {
   private readonly geometries = new Map<string, BufferGeometry>();
   private readonly textures: CanvasTexture[] = [];
   private readonly lights: PointLight[] = [];
+  private readonly colliders: Collider[] = [];
   private readonly tmp = new Vector3();
 
   constructor(
@@ -148,7 +151,7 @@ export class StoreKit {
     const hd = (quarter ? w : d) / 2;
     const o = this.ctx.origin;
     this.tmp.set(o.x + x + this.ox, o.y + y + h / 2, o.z + z);
-    this.ctx.physics.addStaticCuboid({ x: hw, y: h / 2, z: hd }, this.tmp);
+    this.colliders.push(this.ctx.physics.addStaticCuboid(this.tmp, { x: hw, y: h / 2, z: hd }, { groups: Groups.STATIC }));
   }
 
   light(parent: Group, color: number, intensity: number, distance: number, x: number, y: number, z: number): PointLight {
@@ -204,6 +207,8 @@ export class StoreKit {
       collide: true,
       shadow: false,
     });
+    // Thick safety floor collider underneath so player/peds can never tunnel through into the void.
+    this.collider(w + 4, 1.0, d + 4, 0, -1.05, 0);
     this.box(parent, w, 0.1, d, this.std(spec.ceiling, 1), 0, h, 0, {
       shadow: false,
     });
@@ -242,10 +247,12 @@ export class StoreKit {
     for (const g of this.geometries.values()) g.dispose();
     for (const t of this.textures) t.dispose();
     for (const l of this.lights) l.dispose();
+    for (const c of this.colliders) this.ctx.physics.removeCollider(c);
     this.materials.clear();
     this.geometries.clear();
     this.textures.length = 0;
     this.lights.length = 0;
+    this.colliders.length = 0;
   }
 }
 

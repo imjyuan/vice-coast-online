@@ -74,7 +74,7 @@ export function generateCity(game: Game, districts: Districts, landmarks: Landma
   const props = new Props(materials, physics, entities, rng.fork('props'));
 
   const roads = buildRoads({ graph: roadGraph, batches, materials, physics, entities, parent: root, props });
-  const blocks = fillBlocks({ graph: roadGraph, batches, districts, landmarks, physics, entities, rng: rng.fork('blocks'), props, materials });
+  const blocks = fillBlocks({ graph: roadGraph, batches, districts, landmarks, physics, entities, rng: rng.fork('blocks'), props, materials, parent: root });
   const marks = buildLandmarks({ landmarks, batches, physics, entities, signs, materials, parent: root, props, rng: rng.fork('landmarks') });
   const special = buildSpecialAreas({ batches, physics, entities, props, rng: rng.fork('special'), materials, parent: root, graph: roadGraph });
 

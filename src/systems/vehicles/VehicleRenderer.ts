@@ -1,5 +1,7 @@
-import { Color, DynamicDrawUsage, InstancedMesh, Matrix4, Quaternion, Vector3, type Group } from 'three';
+import { AnimationMixer, Box3, BoxGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from 'three';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Vehicle } from '../../entities/Vehicle';
+import { cloneModelScene, getLoadedAnimations, getLoadedModel, type ModelAssetKey } from '../../gfx/ModelAssets';
 import {
   CAR_PART_INSTANCES,
   CAR_PART_KINDS,
@@ -52,8 +54,16 @@ export class VehicleRenderer {
   private readonly base = new Color();
   /** Slots whose matrices are currently non-zero (so hiding writes once). */
   private readonly shown: boolean[];
+  private readonly parent: Group;
+  private readonly customCars = new Map<
+    number,
+    { root: Group; arch: string; sirenRedMat?: MeshBasicMaterial; sirenBlueMat?: MeshBasicMaterial }
+  >();
+  private readonly npcDrivers = new Map<number, { root: Group; isPolice: boolean }>();
+  private readonly driverOffset = new Vector3();
 
   constructor(parent: Group, readonly capacity: number) {
+    this.parent = parent;
     this.materials = createCarMaterials();
     const geometries = carPartGeometries();
     for (const kind of CAR_PART_KINDS) {
@@ -91,6 +101,10 @@ export class VehicleRenderer {
   }
 
   hide(slot: number): void {
+    const custom = this.customCars.get(slot);
+    if (custom) custom.root.visible = false;
+    const drv = this.npcDrivers.get(slot);
+    if (drv) drv.root.visible = false;
     if (!this.shown[slot]) return;
     this.shown[slot] = false;
     for (const kind of CAR_PART_KINDS) {
@@ -100,10 +114,158 @@ export class VehicleRenderer {
     }
   }
 
+  private resolveCustomCarKey(archId: string, slot: number): { key: ModelAssetKey; yaw: number } | null {
+    if (archId === 'sports' || archId === 'muscle') return { key: 'car_ferrari', yaw: Math.PI };
+    if (archId === 'police') return { key: 'car_police', yaw: 0 };
+    if (archId === 'swat') return { key: 'car_swat', yaw: 0 };
+    const keys: ModelAssetKey[] = ['car_truck_red', 'car_truck_green', 'car_truck_yellow'];
+    return { key: keys[slot % keys.length], yaw: 0 };
+  }
+
+  private getOrCreateCustomCar(
+    v: Vehicle,
+    slot: number,
+  ): { root: Group; arch: string; sirenRedMat?: MeshBasicMaterial; sirenBlueMat?: MeshBasicMaterial } | null {
+    const spec = this.resolveCustomCarKey(v.archetype.id, slot);
+    if (!spec) return null;
+    const existing = this.customCars.get(slot);
+    if (existing && existing.arch === v.archetype.id) return existing;
+    if (existing) {
+      this.parent.remove(existing.root);
+      this.customCars.delete(slot);
+    }
+    const model = cloneModelScene(spec.key);
+    if (!model) return null;
+    const box = new Box3().setFromObject(model);
+    const size = new Vector3();
+    const center = new Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+    const len = Math.max(size.x, size.z, 0.1);
+    const s = v.archetype.dims.length / len;
+    model.scale.setScalar(s);
+    model.rotation.y = spec.yaw;
+    model.position.set(0, -box.min.y * s, 0);
+    if (spec.key === 'car_ferrari') {
+      model.traverse((o) => {
+        const m = o as { isMesh?: boolean; material?: unknown };
+        if (m.isMesh && m.material && !Array.isArray(m.material)) {
+          const mat = m.material as { name?: string; color?: Color; clone?: () => unknown };
+          if (mat.name === 'Body_Color' && mat.clone) {
+            const cloned = mat.clone() as { color: Color };
+            cloned.color.setHex(v.color);
+            m.material = cloned;
+          }
+        }
+      });
+    } else if (spec.key === 'car_swat') {
+      // Tactical dark charcoal SWAT armor finish
+      model.traverse((o) => {
+        const m = o as { isMesh?: boolean; material?: unknown };
+        if (m.isMesh && m.material && !Array.isArray(m.material)) {
+          const mat = m.material as { color?: Color; clone?: () => unknown };
+          if (mat.color && mat.clone) {
+            const cloned = mat.clone() as { color: Color };
+            cloned.color.multiplyScalar(0.28);
+            m.material = cloned;
+          }
+        }
+      });
+    }
+    const wrapper = new Group();
+    wrapper.add(model);
+
+    let sirenRedMat: MeshBasicMaterial | undefined;
+    let sirenBlueMat: MeshBasicMaterial | undefined;
+    if (v.isPolice) {
+      const topY = (box.max.y - box.min.y) * s + 0.06;
+      sirenRedMat = new MeshBasicMaterial({ color: 0xff2222 });
+      sirenBlueMat = new MeshBasicMaterial({ color: 0x2266ff });
+      const barBase = new Mesh(new BoxGeometry(0.92, 0.08, 0.24), new MeshBasicMaterial({ color: 0x151820 }));
+      barBase.position.set(0, topY, 0.08);
+      const redPod = new Mesh(new BoxGeometry(0.42, 0.11, 0.22), sirenRedMat);
+      redPod.position.set(-0.24, topY + 0.03, 0.08);
+      const bluePod = new Mesh(new BoxGeometry(0.42, 0.11, 0.22), sirenBlueMat);
+      bluePod.position.set(0.24, topY + 0.03, 0.08);
+      wrapper.add(barBase, redPod, bluePod);
+    }
+
+    this.parent.add(wrapper);
+    const entry = { root: wrapper, arch: v.archetype.id, sirenRedMat, sirenBlueMat };
+    this.customCars.set(slot, entry);
+    return entry;
+  }
+
+  private updateNpcDriver(v: Vehicle, slot: number): void {
+    const show = v.isAlive && !v.state.wrecked && !v.playerDriven && v.state.occupants.length === 0 && (v.driver !== null || v.driverTypeId !== null);
+    let entry = this.npcDrivers.get(slot);
+    if (!show) {
+      if (entry) entry.root.visible = false;
+      return;
+    }
+    if (!entry || entry.isPolice !== v.isPolice) {
+      if (entry) this.parent.remove(entry.root);
+      const pool: readonly ModelAssetKey[] = ['npc_street_m', 'npc_office_f', 'npc_doctor_m', 'npc_swimmer_man', 'npc_elder_m'];
+      const key: ModelAssetKey = v.isPolice ? 'npc_police' : pool[slot % pool.length];
+      const src = getLoadedModel(key);
+      if (!src) return;
+      const inner = cloneSkinned(src) as Group;
+      const box = new Box3().setFromObject(inner);
+      const h = box.max.y - box.min.y;
+      const s = h > 0.1 ? 1.66 / h : 1;
+      inner.scale.setScalar(s);
+      inner.position.y = -box.min.y * s;
+      inner.traverse((c) => {
+        const m = c as Mesh;
+        if (m.isMesh) {
+          m.castShadow = false;
+          m.receiveShadow = false;
+        }
+      });
+      const sharedClips = getLoadedAnimations('player_heroine');
+      const driveClip = sharedClips.find((c) => /^Driving_Loop$/i.test(c.name)) ?? sharedClips.find((c) => /^Sitting_Idle_Loop$/i.test(c.name));
+      if (driveClip) {
+        const mixer = new AnimationMixer(inner);
+        mixer.clipAction(driveClip).play();
+        mixer.update(0.1);
+      }
+      const root = new Group();
+      root.add(inner);
+      this.parent.add(root);
+      entry = { root, isPolice: v.isPolice };
+      this.npcDrivers.set(slot, entry);
+    }
+    const isBike = v.archetype.dims.width < 1.1;
+    this.driverOffset.set(isBike ? 0 : -0.38, isBike ? 0.22 : 0.16, isBike ? -0.12 : 0.08);
+    this.driverOffset.applyQuaternion(v.quaternion).add(v.position);
+    entry.root.visible = true;
+    entry.root.position.copy(this.driverOffset);
+    entry.root.quaternion.copy(v.quaternion);
+  }
+
   /** Writes matrices and colours for one visible vehicle. */
   write(v: Vehicle, night01: number, timeSec: number): void {
     const slot = v.slot;
     if (slot < 0) return;
+    const customEntry = this.getOrCreateCustomCar(v, slot);
+    if (customEntry) {
+      this.hide(slot);
+      customEntry.root.visible = true;
+      customEntry.root.position.copy(v.position);
+      customEntry.root.quaternion.copy(v.quaternion);
+      if (customEntry.sirenRedMat && customEntry.sirenBlueMat) {
+        const flash = v.state.sirenOn && !v.state.wrecked && (timeSec % VehicleConfig.lights.sirenFlashPeriod) * 2 < VehicleConfig.lights.sirenFlashPeriod;
+        if (!v.state.sirenOn || v.state.wrecked) {
+          customEntry.sirenRedMat.color.setHex(0x4a1616);
+          customEntry.sirenBlueMat.color.setHex(0x16244a);
+        } else {
+          customEntry.sirenRedMat.color.setHex(flash ? 0xff2222 : 0x3b0a0a);
+          customEntry.sirenBlueMat.color.setHex(flash ? 0x0a1c4a : 0x2288ff);
+        }
+      }
+      this.updateNpcDriver(v, slot);
+      return;
+    }
     this.shown[slot] = true;
     const layout = v.layout;
     const parts = layout.parts;
@@ -124,6 +286,7 @@ export class VehicleRenderer {
     }
     if (!(presentMask & 1)) (this.meshes.get('lightbar') as InstancedMesh).setMatrixAt(slot, ZERO_MATRIX);
     if (!(presentMask & 2)) (this.meshes.get('taxiSign') as InstancedMesh).setMatrixAt(slot, ZERO_MATRIX);
+    this.updateNpcDriver(v, slot);
   }
 
   private writePart(v: Vehicle, slot: number, p: CarPart, night01: number, lightsOn: boolean, braking: boolean, sirenRed: boolean, wrecked: boolean): void {
@@ -180,6 +343,10 @@ export class VehicleRenderer {
   }
 
   dispose(parent: Group): void {
+    for (const c of this.customCars.values()) parent.remove(c.root);
+    this.customCars.clear();
+    for (const d of this.npcDrivers.values()) parent.remove(d.root);
+    this.npcDrivers.clear();
     for (const mesh of this.meshes.values()) {
       parent.remove(mesh);
       mesh.dispose();

@@ -220,7 +220,10 @@ export class WeaponSystem implements GameSystem, IWeaponsPeer {
       return;
     }
     if (def.id === 'fists') {
-      if (!this.game.player.isMounted && this.melee.punch()) this.fireLatch = false;
+      if (!this.game.player.isMounted && this.melee.punch()) {
+        this.fireLatch = false;
+        this.game.player.entity.triggerPunch();
+      }
       return;
     }
     // A press during the cooldown/reload stays queued so fast clicks fire as soon as allowed.

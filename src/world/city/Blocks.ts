@@ -1,8 +1,9 @@
-import { Vector3 } from 'three';
+import { Box3, Vector3, type Group } from 'three';
 import { Config } from '../../core/Config';
 import type { Random } from '../../core/Random';
 import type { DistrictDef } from '../../data/districts';
 import { addBuilding, type BuildContext, type BuildingRecord, type Facing, type Lot } from '../../gfx/BuildingBuilder';
+import { cloneModelScene, type ModelAssetKey } from '../../gfx/ModelAssets';
 import type { CityMaterials } from '../../gfx/Materials';
 import type { Physics } from '../../physics/Physics';
 import type { Districts } from '../Districts';
@@ -37,12 +38,14 @@ export interface BlocksOptions {
   rng: Random;
   props: Props;
   materials: CityMaterials;
+  parent?: Group;
 }
 
 /** Blocks that must not receive regular buildings (special areas fill them). */
 export const RESERVED_BLOCKS: { x0: number; z0: number; x1: number; z1: number; reason: string }[] = [
   { x0: -600, z0: -660, x1: -400, z1: -530, reason: 'trailer park' },
   { x0: -700, z0: 750, x1: -400, z1: 850, reason: 'container yard' },
+  { x0: 760, z0: 0, x1: 860, z1: 100, reason: 'vice beach villa & plaza' },
 ];
 
 /** Does a road of any kind run along `axis` at `at` covering [from, to]? Returns its kind. */
@@ -104,7 +107,7 @@ function faceable(kind: RoadKind | null): boolean {
  * district style, parking lots and yard props. Returns the building count.
  */
 export function fillBlocks(opts: BlocksOptions): { buildings: number; records: BuildingRecord[]; blocks: Block[] } {
-  const { batches, districts, landmarks, physics, entities, rng, props, graph } = opts;
+  const { batches, districts, landmarks, physics, entities, rng, props, graph, parent } = opts;
   const ctx: BuildContext = { batches, physics, entities };
   const blocks = findBlocks(districts);
   const records: BuildingRecord[] = [];
@@ -142,6 +145,31 @@ export function fillBlocks(opts: BlocksOptions): { buildings: number; records: B
     if (overlapsLandmark(lot.x0, lot.z0, lot.x1, lot.z1)) return;
     if (rng.chance(lot.district.emptyLotChance)) {
       emptyLot(lot);
+      return;
+    }
+    const keys: ModelAssetKey[] = ['bldg_a', 'bldg_b', 'bldg_c', 'bldg_d'];
+    const glb = parent ? cloneModelScene(rng.pick(keys)) : null;
+    if (glb && parent) {
+      const lw = lot.x1 - lot.x0 - 2;
+      const ld = lot.z1 - lot.z0 - 2;
+      const cx = (lot.x0 + lot.x1) / 2;
+      const cz = (lot.z0 + lot.z1) / 2;
+      const box = new Box3().setFromObject(glb);
+      const size = new Vector3();
+      const center = new Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      const floors = rng.int(lot.district.floors[0], lot.district.floors[1]);
+      const targetH = floors * Config.world.floorHeight;
+      const sx = size.x > 0.1 ? lw / size.x : 1;
+      const sz = size.z > 0.1 ? ld / size.z : 1;
+      const sy = size.y > 0.1 ? targetH / size.y : 1;
+      glb.scale.set(sx, sy, sz);
+      glb.position.set(cx - center.x * sx, LOT_Y - box.min.y * sy, cz - center.z * sz);
+      glb.updateMatrixWorld(true);
+      parent.add(glb);
+      physics.addStaticCuboid({ x: cx, y: LOT_Y + targetH / 2, z: cz }, { x: lw / 2, y: targetH / 2, z: ld / 2 }, { entity: entities.building });
+      records.push({ x: cx, z: cz, w: lw, d: ld, h: targetH, style: lot.district.style, facing: lot.facing });
       return;
     }
     const rec = addBuilding(ctx, lot, lot.district.style, rng);

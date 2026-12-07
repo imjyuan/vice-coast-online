@@ -46,25 +46,25 @@ export class PauseMenu implements UiComponent {
     this.el = el('div', 'pause');
     this.el.hidden = true;
     const left = el('div', 'pause-left');
-    left.append(el('h1', 'menu-heading', 'Leonida'), el('div', 'menu-subheading', 'Paused'));
+    left.append(el('h1', 'menu-heading', '莱昂尼达'), el('div', 'menu-subheading', '游戏已暂停'));
     const buttons = el('div', 'pause-buttons');
     const items: HTMLButtonElement[] = [
-      this.button(buttons, 'Resume', () => {
+      this.button(buttons, '继续游戏', () => {
         actions.resume();
         actions.relockPointer();
       }),
-      this.button(buttons, 'Map', () => actions.openMap()),
-      this.button(buttons, 'Stats', () => this.showPanel('stats')),
-      this.button(buttons, 'Settings', () => this.showPanel('settings')),
-      this.button(buttons, 'Save', () => this.save()),
-      this.button(buttons, 'Load', () => this.load()),
-      this.button(buttons, 'Controls', () => this.showPanel('controls')),
-      this.button(buttons, 'Abort mission', () => {
+      this.button(buttons, '城市地图', () => actions.openMap()),
+      this.button(buttons, '玩家数据', () => this.showPanel('stats')),
+      this.button(buttons, '系统设置', () => this.showPanel('settings')),
+      this.button(buttons, '保存进度', () => this.save()),
+      this.button(buttons, '读取存档', () => this.load()),
+      this.button(buttons, '按键操作', () => this.showPanel('controls')),
+      this.button(buttons, '放弃任务', () => {
         game.missions?.abort();
         actions.resume();
         actions.relockPointer();
       }),
-      this.button(buttons, 'Quit to title', () => actions.quitToTitle()),
+      this.button(buttons, '返回主菜单', () => actions.quitToTitle()),
     ];
     this.abortButton = items[items.length - 2];
     this.refreshAbort();
@@ -76,20 +76,20 @@ export class PauseMenu implements UiComponent {
     const right = el('div', 'pause-right');
     this.settings = new SettingsPanel(game);
     this.statRows = [
-      { label: 'Cash', value: () => formatCash(game.state.cash) },
-      { label: 'Cash earned', value: () => formatCash(game.state.stats.cashEarned ?? 0) },
-      { label: 'Cash spent', value: () => formatCash(game.state.stats.cashSpent ?? 0) },
-      { label: 'Kills', value: () => `${game.state.stats.kills ?? 0}` },
-      { label: 'Shots fired', value: () => `${game.state.stats.shotsFired ?? 0}` },
-      { label: 'Missions passed', value: () => `${game.state.stats.missionsPassed ?? 0}` },
-      { label: 'Heat', value: () => `${Math.round(game.wanted?.heat ?? 0)} / 100` },
-      { label: 'Time played', value: () => formatDuration(game.time.realElapsed) },
-      { label: 'Day', value: () => `${game.time.day}` },
+      { label: '现金', value: () => formatCash(game.state.cash) },
+      { label: '累计收入', value: () => formatCash(game.state.stats.cashEarned ?? 0) },
+      { label: '累计消费', value: () => formatCash(game.state.stats.cashSpent ?? 0) },
+      { label: '击杀数', value: () => `${game.state.stats.kills ?? 0}` },
+      { label: '开火次数', value: () => `${game.state.stats.shotsFired ?? 0}` },
+      { label: '完成任务', value: () => `${game.state.stats.missionsPassed ?? 0}` },
+      { label: '通缉热度', value: () => `${Math.round(game.wanted?.heat ?? 0)} / 100` },
+      { label: '游玩时长', value: () => formatDuration(game.time.realElapsed) },
+      { label: '当前天数', value: () => `第 ${game.time.day} 天` },
     ];
     this.panels = {
-      stats: this.panelShell('Stats', this.statsTable()),
-      settings: this.panelShell('Settings', this.settings.el),
-      controls: this.panelShell('Controls', this.controlsTable()),
+      stats: this.panelShell('玩家数据', this.statsTable()),
+      settings: this.panelShell('系统设置', this.settings.el),
+      controls: this.panelShell('按键操作', this.controlsTable()),
     };
     right.append(this.panels.stats, this.panels.settings, this.panels.controls);
     this.el.append(left, right);
@@ -126,7 +126,7 @@ export class PauseMenu implements UiComponent {
 
   private controlsTable(): HTMLElement {
     const wrap = el('div');
-    wrap.append(controlsSection('On foot', CONTROLS_ON_FOOT), controlsSection('In vehicle', CONTROLS_VEHICLE));
+    wrap.append(controlsSection('步行操作', CONTROLS_ON_FOOT), controlsSection('载具驾驶', CONTROLS_VEHICLE));
     return wrap;
   }
 
@@ -151,20 +151,20 @@ export class PauseMenu implements UiComponent {
   }
 
   private save(): void {
-    if (!this.game.save.save()) this.actions.notify('Save failed', 'warning');
+    if (!this.game.save.save()) this.actions.notify('保存失败', 'warning');
     else this.game.audio.play('ui.save');
   }
 
   private load(): void {
     if (!this.game.save.hasSave()) {
-      this.actions.notify('No saved game', 'warning');
+      this.actions.notify('没有找到存档', 'warning');
       return;
     }
     if (this.game.save.load()) {
       this.game.audio.play('ui.load');
-      this.actions.notify('Game loaded', 'info');
+      this.actions.notify('已读取存档', 'info');
       this.actions.resume();
-    } else this.actions.notify('Load failed', 'warning');
+    } else this.actions.notify('读取失败', 'warning');
   }
 
   show(): void {
@@ -174,7 +174,7 @@ export class PauseMenu implements UiComponent {
     this.refreshAbort();
     this.showPanel('stats');
     this.nav.select(0, false);
-    setText(this.clockEl, `${this.game.time.clockLabel}  ·  Day ${this.game.time.day}`);
+    setText(this.clockEl, `${this.game.time.clockLabel}  ·  第 ${this.game.time.day} 天`);
   }
 
   hide(): void {

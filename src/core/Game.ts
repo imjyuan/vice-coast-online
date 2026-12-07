@@ -1,11 +1,19 @@
 import {
   ACESFilmicToneMapping,
   Group,
+  PCFSoftShadowMap,
   PerspectiveCamera,
+  PMREMGenerator,
   Scene,
   SRGBColorSpace,
+  Vector2,
   WebGLRenderer,
 } from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Debug } from '../debug/Debug';
 import { Physics } from '../physics/Physics';
 import { NullAudio, type AudioApi } from '../systems/audio/api';
@@ -48,6 +56,8 @@ type ModuleLoader = () => Promise<{ default: SystemModule }>;
  */
 export class Game {
   readonly renderer: WebGLRenderer;
+  readonly composer: EffectComposer;
+  readonly bloomPass: UnrealBloomPass;
   readonly scene = new Scene();
   /** Root for the outdoor city; interiors hide it while inside. */
   readonly worldRoot = new Group();
@@ -84,7 +94,13 @@ export class Game {
     this.renderer.toneMappingExposure = Config.render.toneMappingExposure;
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.shadowMap.enabled = Config.render.shadows;
+    this.renderer.shadowMap.type = PCFSoftShadowMap;
     this.renderer.info.autoReset = false;
+
+    const pmrem = new PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.45;
+    pmrem.dispose();
 
     this.viewCamera = new PerspectiveCamera(
       Config.render.fov,
@@ -94,6 +110,17 @@ export class Game {
     );
     this.viewCamera.position.set(0, 3, 8);
     this.viewCamera.lookAt(0, 1, 0);
+
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.viewCamera));
+    this.bloomPass = new UnrealBloomPass(
+      new Vector2(window.innerWidth, window.innerHeight),
+      0.10,
+      0.22,
+      1.65,
+    );
+    this.composer.addPass(this.bloomPass);
+    this.composer.addPass(new OutputPass());
 
     this.scene.add(this.worldRoot, this.interiorRoot, this.actorsRoot);
     this.input = new Input(canvas);
@@ -304,7 +331,7 @@ export class Game {
     this.state.day = this.time.day;
 
     this.renderer.info.reset();
-    this.renderer.render(this.scene, this.viewCamera);
+    this.composer.render();
     this.perf.drawCalls = this.renderer.info.render.calls;
     this.perf.triangles = this.renderer.info.render.triangles;
     this.perf.bodies = this.physics.world.bodies.len();
@@ -343,6 +370,8 @@ export class Game {
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.renderer.setSize(w, h, false);
+    this.composer.setSize(w, h);
+    this.bloomPass.setSize(w, h);
     this.viewCamera.aspect = w / h;
     this.viewCamera.updateProjectionMatrix();
   }

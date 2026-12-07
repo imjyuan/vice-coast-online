@@ -211,10 +211,8 @@ export function buildLandmarks(opts: LandmarkBuildOptions): { signMesh: Mesh } {
         solidBox(ctx, 'flat', tx, LOT_Y + 11, tz, 4.2, 2.6, 4.2, 0x5f6a72, rng, { collide: false, topColor: 0x3a3f44 });
       }
     }
-    // Cell blocks and the administration building behind the gate.
-    solidBox(ctx, 'walls', x - 60, LOT_Y, z - 6, 90, 12, 24, 0xb8b4aa, rng, { uvScale: 25.6 });
-    solidBox(ctx, 'walls', x + 60, LOT_Y, z - 6, 90, 12, 24, 0xb8b4aa, rng, { uvScale: 25.6 });
-    solidBox(ctx, 'walls', x, LOT_Y, z + 12, 30, 8, 18, 0xa8a49a, rng, { uvScale: 12.8 });
+    // Cell blocks and the administration building scaled inside the compound.
+    solidBox(ctx, 'walls', x, LOT_Y, z - d * 0.15, w * 0.65, 8, d * 0.35, 0xb8b4aa, rng, { uvScale: 12.8 });
     // Gate posts, yard slab and floodlights.
     for (const s of [-1, 1]) solidBox(ctx, 'flat', x + (s * gate) / 2, LOT_Y, z + d / 2, 1.2, 7.5, 1.2, 0x6a6a64, rng);
     batches.layer(x, z, 'concrete').addQuad(x - w / 2 + 1, z - d / 2 + 1, x + w / 2 - 1, z + d / 2 - 1, LOT_Y + 0.01, 0x8d8d8a, 8);

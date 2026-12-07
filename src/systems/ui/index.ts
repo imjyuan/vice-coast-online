@@ -101,6 +101,11 @@ export class UiSystem implements GameSystem, IUiPeer {
         game.save.load();
         this.leaveTitle('ui:continue');
       },
+      onlineMode: () => {
+        this.leaveTitle('ui:newGame');
+        const mp = game.systems.get('multiplayer') as unknown as { openLobby?: () => void } | undefined;
+        mp?.openLobby?.();
+      },
     });
     this.components.push(this.notifications, this.hud, objective, prompts, this.progress, this.dialogueBox, this.cards, this.pauseMenu, this.title);
     this.root.append(this.notifications.el, this.hud.el, bottom, this.dialogueBox.el, this.cards.el);

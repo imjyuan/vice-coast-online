@@ -14,7 +14,7 @@ export const Config = {
     shadowMapSize: 2048,
     /** Half-extent of the shadow camera box that follows the player. */
     shadowHalfExtent: 60,
-    toneMappingExposure: 1.25,
+    toneMappingExposure: 0.95,
   },
 
   loop: {
@@ -26,7 +26,7 @@ export const Config = {
   time: {
     /** 24-minute day: 1 real second = 1 game minute. */
     dayLengthSeconds: 24 * 60,
-    startHour: 18.5,
+    startHour: 18.85,
     startDay: 1,
   },
 
@@ -39,13 +39,13 @@ export const Config = {
     size: 2000,
     chunkSize: 200,
     /** Land rectangles (x0, z0, x1, z1). Everything else is water. */
-    mainland: { x0: -800, z0: -900, x1: 350, z1: 900 },
-    island: { x0: 500, z0: -650, x1: 940, z1: 650 },
-    swamp: { x0: -1000, z0: -900, x1: -800, z1: 900 },
+    mainland: { x0: 500, z0: -420, x1: 940, z1: 420 },
+    island: { x0: 500, z0: -420, x1: 940, z1: 420 },
+    swamp: { x0: 500, z0: -420, x1: 940, z1: 420 },
     waterLevel: -0.35,
     seabedDepth: -2.6,
     sidewalkWidth: 4,
-    sidewalkHeight: 0.15,
+    sidewalkHeight: 0.06,
     roadSurfaceY: 0.02,
     lotSurfaceY: 0.04,
     floorHeight: 3.2,
@@ -63,9 +63,9 @@ export const Config = {
     lampsOffElevation: 0.22,
     fogNear: 260,
     fogFar: 1700,
-    sunIntensityDay: 3.2,
+    sunIntensityDay: 2.2,
     moonIntensity: 0.25,
-    hemiIntensityDay: 1.5,
+    hemiIntensityDay: 1.15,
     hemiIntensityNight: 0.4,
   },
 
@@ -94,8 +94,8 @@ export const Config = {
     deathDuration: 4,
     deathCashFraction: 0.1,
     deathCashMax: 5000,
-    /** Prison gate outside Leonida Penitentiary (mission 1 start). */
-    spawn: { x: -200, y: 0, z: -822, heading: Math.PI },
+    /** Vice Beach oceanfront spawn (remodeled playable area). */
+    spawn: { x: 902, y: 0.1, z: 32, heading: -Math.PI / 2 },
   },
 
   camera: {

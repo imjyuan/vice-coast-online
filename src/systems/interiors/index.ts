@@ -12,10 +12,29 @@ const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(
  * prompt / E key. Agent 9 owns this folder from Stage 3 and adds content; the
  * framework class itself lives in `src/world/interiors/Interiors.ts`.
  */
+interface VillaStation {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+  label: string;
+}
+
+const VILLA_STATIONS: readonly VillaStation[] = [
+  { id: 'bar', x: 829.2, y: 0.05, z: 54.5, radius: 2.6, label: '饮用热带冰沙 (+35 生命)' },
+  { id: 'dj', x: 827.2, y: 0.05, z: 48.2, radius: 2.6, label: '开关别墅音响' },
+  { id: 'sofa1', x: 835.2, y: 0.05, z: 54.5, radius: 2.4, label: '休息并快速存档' },
+  { id: 'sofa2', x: 836.0, y: 4.05, z: 53.5, radius: 2.4, label: '休息并快速存档 (二楼VIP)' },
+  { id: 'safe', x: 826.8, y: 4.05, z: 55.8, radius: 2.3, label: '打开别墅保险箱 (+$500)' },
+];
+
 export class InteriorsSystem implements GameSystem {
   readonly framework: Interiors;
   private readonly prompt = { key: 'E', text: '' };
   private promptShown = false;
+  private villaSafeReadyAt = 0;
+  private villaMusicOn = false;
 
   constructor(private readonly game: Game) {
     this.framework = new Interiors(game);
@@ -37,6 +56,10 @@ export class InteriorsSystem implements GameSystem {
 
   exit(): Promise<boolean> {
     return this.framework.exit();
+  }
+
+  forceExit(): void {
+    this.framework.forceExit();
   }
 
   get current(): string | null {
@@ -69,23 +92,23 @@ export class InteriorsSystem implements GameSystem {
     if (this.framework.current) {
       const exit = this.framework.currentExitTrigger();
       const near = exit !== null && exit.distanceToSquared(pos) < Config.interiors.doorRadius ** 2 * 1.5;
-      this.setPrompt(near ? 'Leave' : null);
+      this.setPrompt(near ? '离开室内' : null);
       if (near && this.game.input.wasPressed('KeyE')) void this.framework.exit();
       return;
     }
     const door = this.framework.doorNear(pos, Config.interiors.doorRadius);
     if (!door || !door.interiorId) {
-      this.setPrompt(null);
+      this.updateVillaStations(pos);
       return;
     }
     // Stores lock their doors for the rest of the day after a hold-up.
     const open = this.framework.has(door.interiorId) && !(this.game.shops?.isStoreClosed(door.interiorId) ?? false);
-    this.setPrompt(open ? `Enter ${door.name}` : `${door.name} (closed)`);
+    this.setPrompt(open ? `进入 ${door.name}` : `${door.name} (已打烊)`);
     if (this.game.input.wasPressed('KeyE')) {
       if (open) void this.framework.enter(door.interiorId);
       else {
         this.game.events.emit('notification', {
-          text: `${door.name} is closed.`,
+          text: `${door.name} 已打烊。`,
           kind: 'info',
         });
         this.game.audio.play('store.closed');
@@ -114,6 +137,53 @@ export class InteriorsSystem implements GameSystem {
     await wait(holdSeconds * 1000);
     el?.classList.remove('visible');
     await wait(ms);
+  }
+
+  private updateVillaStations(pos: V3): void {
+    let hit: VillaStation | null = null;
+    for (const s of VILLA_STATIONS) {
+      if (Math.abs(pos.y - s.y) > 1.8) continue;
+      const dx = pos.x - s.x;
+      const dz = pos.z - s.z;
+      if (dx * dx + dz * dz <= s.radius * s.radius) {
+        hit = s;
+        break;
+      }
+    }
+    if (!hit) {
+      this.setPrompt(null);
+      return;
+    }
+    this.setPrompt(hit.label);
+    if (!this.game.input.wasPressed('KeyE')) return;
+
+    if (hit.id === 'bar') {
+      const ent = this.game.player.entity;
+      ent.health = Math.min(Config.player.maxHealth, ent.health + 35);
+      this.game.audio?.play('pickup.health');
+      this.game.events.emit('notification', { text: '饮用热带冰沙！生命值 +35', kind: 'info' });
+    } else if (hit.id === 'dj') {
+      this.villaMusicOn = !this.villaMusicOn;
+      this.game.audio?.radio(this.villaMusicOn);
+      this.game.events.emit('notification', { text: this.villaMusicOn ? '别墅音响：已开启' : '别墅音响：已关闭', kind: 'info' });
+    } else if (hit.id === 'sofa1' || hit.id === 'sofa2') {
+      const ent = this.game.player.entity;
+      ent.health = Config.player.maxHealth;
+      this.game.save.save();
+      this.game.audio?.play('ui.select');
+      this.game.events.emit('notification', { text: '休息恢复并已保存进度！', kind: 'info' });
+    } else if (hit.id === 'safe') {
+      const now = this.game.time.elapsed;
+      if (now < this.villaSafeReadyAt) {
+        const left = Math.ceil(this.villaSafeReadyAt - now);
+        this.game.events.emit('notification', { text: `保险箱空了，${left} 秒后刷新`, kind: 'info' });
+      } else {
+        this.villaSafeReadyAt = now + 60;
+        this.game.economy?.add(500, 'chopshop');
+        this.game.audio?.play('pickup.cash');
+        this.game.events.emit('notification', { text: '打开别墅保险箱：+$500', kind: 'money' });
+      }
+    }
   }
 
   private setPrompt(text: string | null): void {

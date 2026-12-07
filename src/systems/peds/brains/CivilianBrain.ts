@@ -43,6 +43,7 @@ export class CivilianBrain implements PedBrain {
   private groupTimer = 0;
   private fightTimer = 0;
   private punchTimer = 0;
+  private punchSwing = 0;
   private fireTimer = 0;
 
   constructor(readonly fightsBack = false) {}
@@ -63,7 +64,9 @@ export class CivilianBrain implements PedBrain {
     this.groupTimer = 0;
     this.fightTimer = 0;
     this.punchTimer = 0;
+    this.punchSwing = 0;
     this.fireTimer = 0;
+    setCombatPose(ped, 0, false);
   }
 
   /** Stand in a loose circle chatting for `seconds`, then wander off. */
@@ -244,15 +247,19 @@ export class CivilianBrain implements PedBrain {
       }
       return;
     }
+    if (this.punchSwing > 0) this.punchSwing = Math.max(0, this.punchSwing - dt);
     if (dist > C.fight.punchRange) {
+      setCombatPose(ped, 0, false);
       ped.moveToward(target, C.fight.approachSpeed);
       return;
     }
     ped.stop();
     ped.face(target);
+    setCombatPose(ped, this.punchSwing > 0 ? 1 - this.punchSwing / 0.28 : 0, this.punchSwing <= 0);
     this.punchTimer -= dt;
     if (this.punchTimer <= 0) {
       this.punchTimer = C.fight.punchInterval;
+      this.punchSwing = 0.28;
       player.applyDamage({ amount: C.fight.punchDamage, type: 'melee', source: ped });
       game.audio.play('ped.punch', { position: ped.position });
       game.events.emit('ped:attackedPlayer', { ped, melee: true });
@@ -273,7 +280,8 @@ export class CivilianBrain implements PedBrain {
         const src = event.source;
         if (src === 'player' || !src) tmp.copy(ctx.playerPosition);
         else tmp.copy(src.position);
-        const fights = this.fightsBack || (event.damageType === 'melee' && ctx.rng.chance(this.type.fightChance));
+        const hasGun = asWeaponId(ped.weaponId) !== null;
+        const fights = this.fightsBack || hasGun || event.damageType === 'melee';
         if (fights) {
           if (ped.state !== 'fight' && ped.state !== 'knockedDown') this.enterFight(ped, ctx);
         } else {
@@ -329,4 +337,11 @@ export class CivilianBrain implements PedBrain {
     this.sinceAimed = 0;
     if (seconds > this.aimAccum) this.aimAccum = seconds;
   }
+}
+
+function setCombatPose(ped: IPed, punch: number, blocking: boolean): void {
+  const pose = (ped as { pose?: { punch?: number; blocking?: boolean } }).pose;
+  if (!pose) return;
+  pose.punch = punch;
+  pose.blocking = blocking;
 }

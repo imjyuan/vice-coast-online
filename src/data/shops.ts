@@ -34,12 +34,12 @@ const SHOTGUN = 0.25;
 export const STORES: readonly StoreDef[] = [
   {
     id: 'gunstore',
-    name: 'Bullet Barn',
+    name: '子弹谷仓枪械店',
     landmarkId: 'gunstore',
     kind: 'gun',
-    registerCash: { min: 400, max: 800 },
+    registerCash: { min: 500, max: 800 },
     clerkType: 'clerk',
-    shotgunChance: SHOTGUN,
+    shotgunChance: 0.85,
     food: null,
     guards: 0,
     hasInterior: true,

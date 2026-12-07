@@ -118,7 +118,14 @@ export class Ped implements IPed {
     this.palette = palette;
     this.isCop = type.isCop;
     this.weaponId = type.defaultWeapon;
-    this.health = B.maxHealth;
+    this.health =
+      type.id === 'swat'
+        ? B.swatHealth
+        : type.isCop
+          ? B.copHealth
+          : type.id === 'gang' || type.id === 'dealer' || type.id === 'guard' || type.id === 'clerk'
+            ? B.armedHealth
+            : B.maxHealth;
     this.isAlive = true;
     this.active = true;
     this.handsUp = false;
@@ -320,17 +327,39 @@ export class Ped implements IPed {
         loud: false,
       });
     }
-    const G = PedConfig.gang;
-    if (this.type.id === 'gang' && this.rng.chance(G.dropChance)) this.dropCash(this.rng.int(G.dropMin, G.dropMax));
+    // Drop cash on EVERY NPC death, and drop their 3D firearm pickup whenever they carried a gun!
+    const cashMin = this.isCop ? 120 : this.weaponId ? 80 : 35;
+    const cashMax = this.isCop ? 320 : this.weaponId ? 240 : 140;
+    this.dropCash(this.rng.int(cashMin, cashMax));
+    if (this.weaponId && this.weaponId !== 'fists') {
+      this.dropWeapon(this.weaponId);
+    }
   }
 
-  /** Spawns a cash pickup just in front of the ped (robbery, gang loot). */
+  /** Spawns a cash pickup just in front of the ped (robbery, kill loot). */
   dropCash(amount: number): void {
     this.forward(tmpV2).multiplyScalar(PedConfig.cower.dropForward);
     tmpV2.add(this.position);
     tmpV2.y += 0.3;
     this.game.pickups?.spawn('cash', tmpV2, amount);
     this.game.events.emit('ped:droppedCash', { ped: this, amount });
+  }
+
+  /** Spawns a glowing 3D weapon pickup beside the fallen cop or armed NPC. */
+  dropWeapon(weaponId: WeaponId): void {
+    const ammoByWeapon: Record<WeaponId, number> = {
+      fists: 0,
+      pistol: 24,
+      smg: 45,
+      shotgun: 12,
+      rifle: 45,
+      sniper: 10,
+    };
+    this.forward(tmpV2).multiplyScalar(-0.45);
+    tmpV2.add(this.position);
+    tmpV2.x += 0.45;
+    tmpV2.y += 0.3;
+    this.game.pickups?.spawn('weapon', tmpV2, ammoByWeapon[weaponId] ?? 24, weaponId);
   }
 
   ragdoll(impulse: V3): void {

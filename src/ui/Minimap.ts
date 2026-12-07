@@ -125,8 +125,9 @@ export class Minimap implements UiComponent {
     const view = this.view;
     view.cx = w / 2;
     view.cy = h * 0.58;
-    view.wx = state.playerPos.x;
-    view.wz = state.playerPos.z;
+    const indoorLandmark = state.interior ? this.game.interiors?.framework.landmarkFor(state.interior) : undefined;
+    view.wx = indoorLandmark ? indoorLandmark.door.x : state.playerPos.x;
+    view.wz = indoorLandmark ? indoorLandmark.door.z : state.playerPos.z;
     view.zoom = this.zoom * dpr;
     // Rig heading 0 faces +Z (south, screen-down when north is up); rotating by heading - π
     // brings the player's forward vector to screen-up, so heading π (north) leaves north up.
@@ -146,7 +147,7 @@ export class Minimap implements UiComponent {
     this.rim.y0 = 0;
     this.rim.x1 = w;
     this.rim.y1 = h;
-    drawBlips(ctx, view, state.blips, M.blipSize * dpr, this.rim, M.rimMargin * dpr);
+    drawBlips(ctx, view, state.blips, (M.blipSize + 3) * dpr, this.rim, M.rimMargin * dpr, false);
     this.units.draw(ctx, view, M.unitQueryRadius, (M.dotSize * dpr) / 2, M.maxUnits);
     drawPlayerArrow(ctx, view.cx, view.cy, -Math.PI / 2, 7 * dpr);
     this.drawNorth(ctx, w, h, dpr);

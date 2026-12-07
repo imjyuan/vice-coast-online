@@ -11,8 +11,12 @@ const I = VehicleConfig.interaction;
 
 interface PendingEnter {
   vehicle: Vehicle;
-  timer: number;
+  elapsed: number;
+  duration: number;
   carjack: boolean;
+  driverPulled: boolean;
+  doorOpened: boolean;
+  startPos: Vector3;
 }
 
 /**
@@ -94,29 +98,105 @@ export class PlayerControl {
       return;
     }
     const carjack = target.driver !== null || target.driverEntity !== null;
-    this.setPrompt(`${carjack ? 'Steal' : 'Enter'} ${target.archetype.name}`);
+    this.setPrompt(`${carjack ? '拉下车主抢车' : '上车'} ${target.archetype.name}`);
     if (input.wasPressed('KeyF')) this.beginEnter(target, carjack);
   }
 
   private tickPending(dt: number): void {
     const p = this.pending as PendingEnter;
-    const player = this.game.player;
+    const g = this.game;
+    const player = g.player;
     const v = p.vehicle;
     const far = player.position.distanceTo(v.position) > I.cancelDistance + v.length / 2;
     if (!v.isAlive || !player.isAlive || far || !v.canEnter(player.entity)) {
       this.pending = null;
       return;
     }
-    p.timer -= dt;
-    if (p.timer > 0) return;
+
+    // Hold vehicle stationary while the door is opened & driver is pulled out.
+    v.controls.throttle = 0;
+    v.controls.brake = 1;
+    p.elapsed += dt;
+
+    const door = v.seatDoorPosition(0, this.door);
+    const isBike = v.archetype.dims.width < 1.1;
+    const sinH = Math.sin(v.heading);
+    const cosH = Math.cos(v.heading);
+    const seatX = isBike ? 0 : -0.38;
+    const seatZ = isBike ? -0.12 : 0.08;
+    const seatWorldX = v.position.x + seatX * cosH + seatZ * sinH;
+    const seatWorldY = v.position.y + (isBike ? 0.22 : 0.16);
+    const seatWorldZ = v.position.z - seatX * sinH + seatZ * cosH;
+
+    // Phase 1: Walk smoothly to the driver door (0 -> 0.35s)
+    const walkEnd = 0.35;
+    const climbStart = p.carjack ? 0.92 : 0.45;
+    if (p.elapsed < walkEnd) {
+      const t = Math.min(1, p.elapsed / walkEnd);
+      const nx = p.startPos.x + (door.x - p.startPos.x) * t;
+      const nz = p.startPos.z + (door.z - p.startPos.z) * t;
+      const faceDoor = Math.atan2(v.position.x - door.x, v.position.z - door.z);
+      player.entity.teleport({ x: nx, y: door.y, z: nz }, faceDoor);
+      player.entity.moveSpeed01 = 0.35;
+      return;
+    }
+
+    // Open door cue right after reaching the door
+    if (!p.doorOpened) {
+      p.doorOpened = true;
+      player.entity.triggerPunch();
+      g.audio.play('vehicle.door.open', { position: door });
+    }
+
+    // Phase 2 (Carjack only): Pull/yank driver out of the car before climbing in!
+    if (p.carjack && p.elapsed < climbStart) {
+      const faceCar = Math.atan2(v.position.x - door.x, v.position.z - door.z);
+      player.entity.teleport({ x: door.x, y: door.y, z: door.z }, faceCar);
+      player.entity.moveSpeed01 = 0;
+      if (!p.driverPulled && p.elapsed >= 0.52) {
+        p.driverPulled = true;
+        player.entity.triggerPunch();
+        const driverTypeId = v.driverTypeId ?? (v.isPolice ? 'cop' : 'business');
+        v.setDriver(null);
+        v.driverTypeId = null;
+        // Drop the pulled-out driver slightly outside the door so the player visibly yanks them out.
+        const outX = door.x - cosH * 0.65;
+        const outZ = door.z + sinH * 0.65;
+        const pos = { x: outX, y: door.y, z: outZ };
+        g.audio.play('ped.punch', { position: door });
+        g.events.emit('vehicle:carjacked', { vehicle: v, position: pos, heading: v.heading + Math.PI / 2, driverTypeId });
+        g.events.emit('crime:committed', { type: v.isPolice ? 'steal_police_vehicle' : 'carjack', position: pos, actor: 'player', loud: false });
+      }
+      return;
+    }
+
+    // Phase 3: Smoothly climb/slide from door into the driver's seat
+    if (p.elapsed < p.duration) {
+      const t = Math.min(1, (p.elapsed - climbStart) / Math.max(0.05, p.duration - climbStart));
+      const nx = door.x + (seatWorldX - door.x) * t;
+      const ny = door.y + (seatWorldY - door.y) * t;
+      const nz = door.z + (seatWorldZ - door.z) * t;
+      player.entity.teleport({ x: nx, y: ny, z: nz }, v.heading);
+      player.entity.moveSpeed01 = 0.25;
+      return;
+    }
+
     this.pending = null;
-    this.completeEnter(v, p.carjack);
+    this.completeEnter(v, p.carjack && !p.driverPulled);
   }
 
   private beginEnter(v: Vehicle, carjack: boolean): void {
     this.setPrompt(null);
-    this.pending = { vehicle: v, timer: carjack ? I.carjackSeconds : I.enterSeconds, carjack };
-    this.game.audio.play('vehicle.door.open', { position: v.seatDoorPosition(0, this.door) });
+    const player = this.game.player;
+    this.pending = {
+      vehicle: v,
+      elapsed: 0,
+      duration: carjack ? 1.32 : 0.82,
+      carjack,
+      driverPulled: false,
+      doorOpened: false,
+      startPos: player.position.clone(),
+    };
   }
 
   private completeEnter(v: Vehicle, carjack: boolean): void {
