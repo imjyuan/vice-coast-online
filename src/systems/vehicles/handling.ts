@@ -33,7 +33,7 @@ export function stepHandling(s: HandlingState, a: VehicleArchetype, c: VehicleCo
         vf = Math.max(0, vf - c.brake * a.brake * dt);
       } else {
         const ratio = Math.min(1, speed / a.reverseSpeed);
-        vf = Math.max(-a.reverseSpeed, vf - c.brake * a.engineAccel * 0.6 * (1 - ratio) * dt);
+        vf = Math.max(-a.reverseSpeed, vf - c.brake * a.engineAccel * 1.15 * (1 - 0.55 * ratio * ratio) * dt);
       }
     }
     if (c.handbrake) vf = approachZero(vf, H.handbrakeDecel * dt);

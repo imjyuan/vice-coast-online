@@ -68,11 +68,22 @@ const fragmentShader = /* glsl */ `
     ));
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
     float fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
+    // Tropical turquoise shallows & rolling white surf foam along the Vice Beach shoreline (x ~ 940)
+    float shoreDist = abs(vWorldPos.x - 940.0);
+    float inBeachZ = step(-430.0, vWorldPos.z) * step(vWorldPos.z, 430.0);
+    float shallowBand = exp(-shoreDist * 0.045) * inBeachZ;
+    vec3 turquoise = vec3(0.14, 0.78, 0.80);
     vec3 base = mix(uDeep, uShallow, 0.5 + 0.5 * h);
-    vec3 color = mix(base, uSky, 0.15 + 0.5 * fresnel);
+    base = mix(base, turquoise, shallowBand * 0.62);
+    float surfWave = sin(shoreDist * 0.65 - uTime * 2.2 + sin(vWorldPos.z * 0.08) * 2.0);
+    float foam = smoothstep(0.68, 0.96, surfWave) * exp(-shoreDist * 0.09) * inBeachZ;
+    float edgeFoam = smoothstep(3.2, 0.4, shoreDist) * inBeachZ * (0.65 + 0.35 * h);
+    vec3 color = mix(base, uSky, 0.16 + 0.52 * fresnel);
+    color = mix(color, vec3(0.96, 0.99, 1.0), clamp(foam * 0.72 + edgeFoam * 0.65, 0.0, 0.88));
     vec3 halfDir = normalize(uSunDir + viewDir);
-    float spec = pow(max(dot(n, halfDir), 0.0), 180.0);
-    color += uSunColor * spec * 1.6;
+    float spec = pow(max(dot(n, halfDir), 0.0), 160.0);
+    float sparkle = pow(max(dot(n, halfDir), 0.0), 36.0) * 0.14;
+    color += uSunColor * (spec * 1.85 + sparkle);
     gl_FragColor = vec4(color, uOpacity);
     #include <fog_fragment>
   }
@@ -95,7 +106,7 @@ export class Water {
     parent: Group,
   ) {
     this.group.name = 'water';
-    this.ocean = this.makeMaterial(new Color(0x0b3d5c), new Color(0x1f8fb0), 0.94);
+    this.ocean = this.makeMaterial(new Color(0x09426b), new Color(0x1da8c4), 0.93);
     this.swamp = this.makeMaterial(new Color(0x2f4a2a), new Color(0x5a7a3a), 0.9);
     this.materials = [this.ocean, this.swamp];
 

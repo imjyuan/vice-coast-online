@@ -38,14 +38,32 @@ interface NpcVariant {
 }
 
 const CIVILIAN_VARIANTS: readonly NpcVariant[] = [
-  { key: 'npc_bikini_girl', height: 1.66, yawOffset: 0 },
-  { key: 'npc_swimmer_man', height: 1.80, yawOffset: 0 },
-  { key: 'npc_doctor_f', height: 1.66, yawOffset: 0 },
-  { key: 'npc_doctor_m', height: 1.78, yawOffset: 0 },
-  { key: 'npc_office_f', height: 1.65, yawOffset: 0 },
-  { key: 'npc_street_m', height: 1.79, yawOffset: 0 },
-  { key: 'npc_elder_m', height: 1.73, yawOffset: 0 },
+  { key: 'npc_obj_beach_f', height: 1.67, yawOffset: 0 },
+  { key: 'npc_obj_club_f', height: 1.68, yawOffset: 0 },
+  { key: 'npc_obj_office_f', height: 1.66, yawOffset: 0 },
+  { key: 'npc_obj_jogger_f', height: 1.68, yawOffset: 0 },
+  { key: 'npc_obj_street_m', height: 1.78, yawOffset: 0 },
+  { key: 'npc_obj_business_m', height: 1.80, yawOffset: 0 },
+  { key: 'npc_obj_swimmer_m', height: 1.80, yawOffset: 0 },
+  { key: 'npc_obj_casual_m', height: 1.81, yawOffset: 0 },
+  { key: 'npc_obj_gang_m', height: 1.83, yawOffset: 0 },
+  { key: 'npc_obj_elder_m', height: 1.74, yawOffset: 0 },
 ];
+
+const VARIANT_BY_KEY = new Map<ModelAssetKey, NpcVariant>(CIVILIAN_VARIANTS.map((v) => [v.key, v]));
+
+const TYPE_VARIANT_KEYS: Partial<Record<string, readonly ModelAssetKey[]>> = {
+  beachgoer: ['npc_obj_beach_f', 'npc_obj_swimmer_m', 'npc_obj_street_m', 'npc_obj_jogger_f'],
+  tourist: ['npc_obj_beach_f', 'npc_obj_street_m', 'npc_obj_casual_m', 'npc_obj_elder_m'],
+  clubber: ['npc_obj_club_f', 'npc_obj_beach_f', 'npc_obj_street_m'],
+  business: ['npc_obj_office_f', 'npc_obj_business_m'],
+  jogger: ['npc_obj_jogger_f', 'npc_obj_swimmer_m'],
+  elderly: ['npc_obj_elder_m', 'npc_obj_office_f'],
+  worker: ['npc_obj_casual_m', 'npc_obj_gang_m', 'npc_obj_street_m'],
+  gang: ['npc_obj_gang_m', 'npc_obj_casual_m'],
+  dealer: ['npc_obj_gang_m', 'npc_obj_street_m', 'npc_obj_casual_m'],
+  clerk: ['npc_obj_business_m', 'npc_obj_office_f', 'npc_obj_casual_m'],
+};
 
 const POLICE_VARIANT: NpcVariant = { key: 'npc_police', height: 1.82, yawOffset: 0 };
 const SWAT_VARIANT: NpcVariant = { key: 'npc_police', height: 1.85, yawOffset: 0 };
@@ -144,9 +162,16 @@ export class PedRenderer {
     if ((ped.isCop || ped.typeId === 'cop' || ped.typeId === 'guard') && getLoadedModel(POLICE_VARIANT.key)) {
       return POLICE_VARIANT;
     }
+    const preferredKeys = TYPE_VARIANT_KEYS[ped.typeId];
+    if (preferredKeys) {
+      const matched = preferredKeys
+        .map((k) => VARIANT_BY_KEY.get(k))
+        .filter((v): v is NpcVariant => v !== undefined && getLoadedModel(v.key) !== null);
+      if (matched.length > 0) return matched[(ped.id + slot) % matched.length];
+    }
     const available = CIVILIAN_VARIANTS.filter((v) => getLoadedModel(v.key) !== null);
     if (available.length === 0) return getLoadedModel(POLICE_VARIANT.key) ? POLICE_VARIANT : null;
-    return available[slot % available.length];
+    return available[(ped.id + slot) % available.length];
   }
 
   private ensureRiggedSlot(ped: Ped, slot: number): RiggedSlot | null {

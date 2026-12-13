@@ -58,7 +58,7 @@ export const VehicleConfig = {
     /** Rolling resistance (m/s²). */
     rolling: 0.4,
     /** Near-zero speed below which brake input starts reversing. */
-    brakeToReverseSpeed: 0.5,
+    brakeToReverseSpeed: 1.2,
     /** Engine accel scales by (1 − k · ratio²) toward top speed. */
     topSpeedFalloff: 0.7,
     /** Visual front wheel steer angle at full lock. */

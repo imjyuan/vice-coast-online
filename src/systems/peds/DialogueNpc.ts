@@ -8,16 +8,16 @@ const TALK_RANGE = 3.2;
 const FACE_RANGE = 5.0;
 
 const CONVERSATION_LINES = [
-  { speaker: '灵汐 (海滩向导)', text: '嗨，终于见到你了！这套酒红色礼服在罪恶海滩可真亮眼。' },
-  { speaker: '主角', text: '谢谢，我刚来到这里，这片海滨大道和别墅区看起来不错。' },
-  { speaker: '灵汐 (海滩向导)', text: '往前走就是海滨别墅、酒店和超跑停放区，按下 E 键可以上车兜风。' },
-  { speaker: '灵汐 (海滩向导)', text: '小心点，街头有些人脾气可不好——空手按左键出拳、按住右键可以格挡。' },
+  { speaker: '灵汐 (海滩向导)', text: '嗨，欢迎来到罪恶海岸！今天的阳光、椰林和海风真是太舒服了。' },
+  { speaker: '主角', text: '谢谢，这片海滨大道、游艇码头和别墅区的风景确实很漂亮。' },
+  { speaker: '灵汐 (海滩向导)', text: '往前走就是海滨别墅、酒店和超跑停放区，按 F 键就能上车全地形兜风！' },
+  { speaker: '灵汐 (海滩向导)', text: '小心点，街头有些人脾气可不好——受伤记得去地图红十字【医院】买药按 H 治疗。' },
   { speaker: '主角', text: '明白，祝你在海滩玩得开心，回见！' },
 ];
 
 /**
- * Interactive dialogue NPC using the previous protagonist (`player_heroine.glb`),
- * stationed near the player's starting spawn with idle/talking animations and E-key talk prompt.
+ * Interactive beach guide NPC stationed near the player's starting spawn with
+ * idle/talking animations and E-key talk prompt.
  */
 export class DialogueNpc {
   private root: Group | null = null;
@@ -29,7 +29,7 @@ export class DialogueNpc {
   private promptShown = false;
 
   constructor(private readonly game: Game) {
-    const src = getLoadedModel('player_main');
+    const src = getLoadedModel('npc_obj_beach_f') ?? getLoadedModel('npc_obj_club_f');
     if (!src) return;
 
     const ground = game.physics.groundHeightAt(NPC_POS.x, NPC_POS.z);
@@ -39,7 +39,7 @@ export class DialogueNpc {
     const inner = cloneSkinned(src) as Group;
     const box = new Box3().setFromObject(inner);
     const h = box.max.y - box.min.y;
-    const s = h > 0.1 ? 1.68 / h : 1;
+    const s = h > 0.1 ? 1.67 / h : 1;
     inner.scale.setScalar(s);
     inner.position.y = -box.min.y * s;
     inner.traverse((c) => {
@@ -58,8 +58,9 @@ export class DialogueNpc {
     // Static collider so the player cannot walk through her.
     game.physics.addStaticCuboid({ x: this.pos.x, y: this.pos.y + 0.9, z: this.pos.z }, { x: 0.35, y: 0.9, z: 0.35 });
 
-    const idleClip = getLoadedAnimations('anim_f_idle')[0] ?? null;
-    const talkClip = idleClip;
+    const clips = getLoadedAnimations('player_heroine');
+    const idleClip = clips.find((c) => /^Idle_Loop$/i.test(c.name)) ?? clips[0] ?? null;
+    const talkClip = clips.find((c) => /^Idle_Talking_Loop$/i.test(c.name)) ?? idleClip;
     if (idleClip) {
       this.mixer = new AnimationMixer(inner);
       this.idleAction = this.mixer.clipAction(idleClip);

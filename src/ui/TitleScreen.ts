@@ -28,6 +28,13 @@ export class TitleScreen implements UiComponent {
     this.el = el('div', 'title');
     this.el.hidden = true;
     this.el.append(el('div', 'title-logo', '罪恶海岸 Online'), el('div', 'title-sub', 'VICE COAST ONLINE · 开放世界联机沙盒'));
+    const enterPrompt = el('button', 'title-enter-cta');
+    enterPrompt.type = 'button';
+    enterPrompt.append('按 ', key('Enter'), ' 键快速开始游戏');
+    enterPrompt.addEventListener('click', () => {
+      if (this.game.save.hasSave()) actions.continueGame();
+      else actions.newGame();
+    });
     const buttons = el('div', 'title-buttons');
     const newGame = el('button', 'menu-button', '开始新游戏');
     newGame.addEventListener('click', () => actions.newGame());
@@ -40,9 +47,9 @@ export class TitleScreen implements UiComponent {
     this.nav.onMove = () => game.audio.play('ui.blip', { volume: 0.5 });
     const footer = el('div', 'title-footer');
     const left = el('span');
-    left.append(key('W A S D'), '移动  ', key('F'), '上/下车  ', key('O'), '联机大厅  ', key('T'), '聊天  ', key('M'), '地图  ', key('Esc'), '暂停');
+    left.append(key('Enter'), '开始  ', key('W A S D'), '移动  ', key('F'), '上/下车  ', key('O'), '联机大厅  ', key('T'), '聊天  ', key('M'), '地图  ', key('Esc'), '暂停');
     footer.append(left, el('span', undefined, 'WebGL 开放世界'));
-    this.el.append(buttons, footer);
+    this.el.append(enterPrompt, buttons, footer);
   }
 
   show(): void {

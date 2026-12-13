@@ -8,6 +8,7 @@ export type ModelAssetKey =
   | 'player_rpm'
   | 'player_xbot'
   | 'player_heroine'
+  | 'player_custom_female'
   | 'player_main'
   | 'anim_f_idle'
   | 'anim_f_walk'
@@ -30,6 +31,16 @@ export type ModelAssetKey =
   | 'npc_office_f'
   | 'npc_street_m'
   | 'npc_elder_m'
+  | 'npc_obj_beach_f'
+  | 'npc_obj_club_f'
+  | 'npc_obj_office_f'
+  | 'npc_obj_jogger_f'
+  | 'npc_obj_street_m'
+  | 'npc_obj_business_m'
+  | 'npc_obj_swimmer_m'
+  | 'npc_obj_casual_m'
+  | 'npc_obj_gang_m'
+  | 'npc_obj_elder_m'
   | 'car_ferrari'
   | 'car_police'
   | 'car_swat'
@@ -53,6 +64,7 @@ const MODEL_PATHS: Record<ModelAssetKey, string> = {
   player_rpm: './models/player_rpm.glb',
   player_xbot: './models/player_xbot.glb',
   player_heroine: './models/player_heroine.glb',
+  player_custom_female: './models/player_custom_female.glb',
   player_main: './models/player_main.glb',
   anim_f_idle: './models/anims/f_idle.glb',
   anim_f_walk: './models/anims/f_walk.glb',
@@ -75,6 +87,16 @@ const MODEL_PATHS: Record<ModelAssetKey, string> = {
   npc_office_f: './models/npc_office_f.glb',
   npc_street_m: './models/npc_street_m.glb',
   npc_elder_m: './models/npc_elder_m.glb',
+  npc_obj_beach_f: './models/npc_obj_beach_f.glb',
+  npc_obj_club_f: './models/npc_obj_club_f.glb',
+  npc_obj_office_f: './models/npc_obj_office_f.glb',
+  npc_obj_jogger_f: './models/npc_obj_jogger_f.glb',
+  npc_obj_street_m: './models/npc_obj_street_m.glb',
+  npc_obj_business_m: './models/npc_obj_business_m.glb',
+  npc_obj_swimmer_m: './models/npc_obj_swimmer_m.glb',
+  npc_obj_casual_m: './models/npc_obj_casual_m.glb',
+  npc_obj_gang_m: './models/npc_obj_gang_m.glb',
+  npc_obj_elder_m: './models/npc_obj_elder_m.glb',
   car_ferrari: './models/car_ferrari.glb',
   car_police: './models/car_police.glb',
   car_swat: './models/car_swat.glb',

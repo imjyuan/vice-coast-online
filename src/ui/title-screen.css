@@ -53,8 +53,44 @@
   text-shadow: var(--shadow-text);
 }
 
+.title-enter-cta {
+  margin-top: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  padding: 12px 26px;
+  border: 2px solid var(--color-accent-cyan);
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(53, 230, 255, 0.22), rgba(255, 79, 163, 0.22));
+  color: #fff;
+  font: 700 20px var(--font-ui);
+  letter-spacing: 2px;
+  cursor: pointer;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+  box-shadow: 0 0 22px rgba(53, 230, 255, 0.35);
+  animation: enter-pulse 1.8s ease-in-out infinite;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.title-enter-cta:hover {
+  transform: scale(1.04);
+  box-shadow: 0 0 32px rgba(255, 79, 163, 0.65);
+}
+
+@keyframes enter-pulse {
+  0%, 100% {
+    opacity: 0.88;
+    box-shadow: 0 0 16px rgba(53, 230, 255, 0.3);
+  }
+  50% {
+    opacity: 1;
+    box-shadow: 0 0 28px rgba(53, 230, 255, 0.65);
+  }
+}
+
 .title-buttons {
-  margin-top: 54px;
+  margin-top: 26px;
   width: 300px;
 }
 

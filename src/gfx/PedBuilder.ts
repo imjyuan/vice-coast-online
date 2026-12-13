@@ -267,7 +267,11 @@ export function applyDrivingBonePose(root: Group, pose: PedPose): void {
 }
 
 function buildHeroinePlayerRig(palette: PedPalette): PedRig | null {
-  const key = getLoadedModel('player_heroine') ? 'player_heroine' : 'player_main';
+  const key = getLoadedModel('player_custom_female')
+    ? 'player_custom_female'
+    : getLoadedModel('player_heroine')
+      ? 'player_heroine'
+      : 'player_main';
   const src = getLoadedModel(key);
   if (!src) return null;
   const root = new Group();

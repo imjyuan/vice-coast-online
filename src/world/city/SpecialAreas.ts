@@ -125,6 +125,66 @@ export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; b
         crossBatch.addBox(860 + sx, 0.03, cz, 0.7, 0.02, 3.2, 0xf2f0e8);
       }
     }
+
+    // Glowing promenade bollards along the Ocean Pier & Vice Beach boardwalk (warm sunset/night glow).
+    for (let px = pierX0 + 8; px <= pierX1 - 14; px += 12) {
+      for (const s of [-1, 1]) {
+        batches.layer(px, 0, 'flat').addBox(px, pierY + 1.35, s * 4.25, 0.14, 0.65, 0.14, 0x2a2f3a);
+        batches.layer(px, 0, 'neon').addBox(px, pierY + 1.75, s * 4.25, 0.24, 0.24, 0.24, 0xffe4a8);
+      }
+    }
+    for (let bz = W.island.z0 + 30; bz <= W.island.z1 - 30; bz += 24) {
+      batches.layer(878, bz, 'flat').addBox(877.8, 0.55, bz, 0.18, 0.95, 0.18, 0x303642);
+      batches.layer(878, bz, 'neon').addBox(877.8, 1.1, bz, 0.24, 0.22, 0.24, 0xffd796);
+    }
+
+    // Tropical flowering planters (palm ferns + magenta bougainvillea) & shaded beach cabanas.
+    for (let bz = -180; bz <= 220; bz += 32) {
+      const planter = batches.layer(870, bz, 'flat');
+      planter.addBox(869.6, 0.28, bz, 1.6, 0.52, 4.4, 0xeae2d2);
+      planter.addBox(869.6, 0.72, bz, 1.3, 0.52, 3.8, 0x2d7d46);
+      planter.addBox(869.6, 1.02, bz - 1.0, 0.75, 0.34, 0.9, 0xf0488c);
+      planter.addBox(869.6, 1.00, bz + 1.1, 0.7, 0.32, 0.85, 0xff7eb3);
+    }
+    const cabanaCanopies = [0x35e6ff, 0xff7aa8, 0xffd25a, 0x72f2c4];
+    for (let i = 0; i < 6; i++) {
+      const cz = -120 + i * 56;
+      const cx = 890;
+      const cab = batches.layer(cx, cz, 'flat');
+      for (const ox of [-2.1, 2.1]) {
+        for (const oz of [-1.8, 1.8]) {
+          cab.addBox(cx + ox, 1.35, cz + oz, 0.16, 2.7, 0.16, 0xf4efe6);
+        }
+      }
+      cab.addBox(cx, 2.75, cz, 4.7, 0.18, 4.1, cabanaCanopies[i % cabanaCanopies.length]);
+      cab.addBox(cx, 0.14, cz, 4.2, 0.22, 3.6, 0xc79e6e);
+      cab.addBox(cx - 0.9, 0.42, cz, 1.1, 0.32, 2.1, 0xfaf7f0);
+      cab.addBox(cx + 0.9, 0.42, cz, 1.1, 0.32, 2.1, 0xfaf7f0);
+      // Extra beach palms framing each cabana
+      props.add('palm', cx - 3.6, 0.03, cz + 3.2, rng.range(0, 6.28), rng.range(0.95, 1.25));
+    }
+
+    // Scenic offshore sailboats & yachts moored in the Vice Beach bay for ocean horizon depth.
+    const yachts: readonly [number, number, number][] = [
+      [1028, -95, 0.25],
+      [1055, -25, -0.18],
+      [1042, 68, 0.35],
+      [1082, 145, -0.22],
+      [1035, 225, 0.12],
+      [1065, -185, 0.4],
+    ];
+    for (const [yx, yz, trimCol] of yachts) {
+      const yb = batches.layer(yx, yz, 'flat');
+      const stripe = trimCol > 0.2 ? 0x1d6fb8 : trimCol > 0 ? 0xff4fa3 : 0x20b5a8;
+      // Hull + deck + cabin + mast + crisp sail
+      yb.addBox(yx, 0.18, yz, 3.8, 1.1, 11.5, 0xf6f8fc);
+      yb.addBox(yx, 0.55, yz, 3.95, 0.22, 11.0, stripe);
+      yb.addBox(yx, 1.25, yz - 1.2, 2.6, 1.2, 4.8, 0xe8eff5);
+      yb.addBox(yx, 1.35, yz - 1.2, 2.68, 0.45, 3.8, 0x1c3148);
+      yb.addBox(yx, 5.6, yz + 0.5, 0.18, 9.2, 0.18, 0xd8dce3);
+      yb.addBox(yx, 6.2, yz - 1.4, 0.12, 6.8, 3.4, 0xffffff);
+      batches.layer(yx, yz, 'neon').addBox(yx, 10.3, yz + 0.5, 0.24, 0.24, 0.24, 0xffe4a0);
+    }
   }
 
   function villaPlaza(): void {
