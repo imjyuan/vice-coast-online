@@ -104,7 +104,7 @@ export class Player implements Entity, IDamageable {
     });
     this.controller = physics.world.createCharacterController(Config.physics.characterOffset);
     this.controller.setUp({ x: 0, y: 1, z: 0 });
-    this.controller.enableAutostep(P.autostepHeight, P.autostepMinWidth, true);
+    this.controller.enableAutostep(P.autostepHeight, P.autostepMinWidth, false);
     this.controller.enableSnapToGround(P.snapToGround);
     this.controller.setApplyImpulsesToDynamicBodies(true);
     this.controller.setCharacterMass(P.mass);
@@ -297,16 +297,35 @@ export class Player implements Entity, IDamageable {
       interactionGroups(Groups.PLAYER, Groups.STATIC | Groups.VEHICLE | Groups.PED),
     );
     const move = this.controller.computedMovement();
+    const desH = Math.hypot(this.desired.x, this.desired.z);
+    let moveX = move.x;
+    let moveY = move.y;
+    let moveZ = move.z;
+    if (desH > 0.002 && Math.hypot(moveX, moveZ) < desH * 0.2) {
+      // Never let a dense NPC crowd on the sidewalk/road trap the player capsule.
+      this.controller.computeColliderMovement(
+        this.collider,
+        this.desired,
+        RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+        interactionGroups(Groups.PLAYER, Groups.STATIC | Groups.VEHICLE),
+      );
+      const retry = this.controller.computedMovement();
+      if (Math.hypot(retry.x, retry.z) > Math.hypot(moveX, moveZ)) {
+        moveX = retry.x;
+        moveY = retry.y;
+        moveZ = retry.z;
+      }
+    }
     this.grounded = this.controller.computedGrounded();
     const t = this.body.translation();
-    const nx = t.x + move.x;
-    const ny = t.y + move.y;
-    const nz = t.z + move.z;
+    const nx = t.x + moveX;
+    const ny = t.y + moveY;
+    const nz = t.z + moveZ;
     this.body.setNextKinematicTranslation({ x: nx, y: ny, z: nz });
     this.currPos.set(nx, ny - CAPSULE_CENTER_Y, nz);
     if (this.grounded && this.velocity.y < 0) this.velocity.y = -1;
     // Hitting a ceiling while rising: kill vertical velocity so we do not "stick".
-    if (this.velocity.y > 0 && move.y < this.desired.y * 0.5) this.velocity.y = 0;
+    if (this.velocity.y > 0 && moveY < this.desired.y * 0.5) this.velocity.y = 0;
   }
 
   // --- Visuals ---------------------------------------------------------------
@@ -326,7 +345,7 @@ export class Player implements Entity, IDamageable {
       this.position.copy(v.position);
       const heading = v.heading ?? this.heading;
       const isBike = (v.archetype?.dims.width ?? 2) < 1.1;
-      const seatLocalX = isBike ? 0 : -0.38;
+      const seatLocalX = isBike ? 0 : 0.38;
       const seatLocalY = isBike ? 0.22 : 0.16;
       const seatLocalZ = isBike ? -0.12 : 0.08;
       const sinH = Math.sin(heading);

@@ -236,7 +236,7 @@ export class VehicleRenderer {
       this.npcDrivers.set(slot, entry);
     }
     const isBike = v.archetype.dims.width < 1.1;
-    this.driverOffset.set(isBike ? 0 : -0.38, isBike ? 0.22 : 0.16, isBike ? -0.12 : 0.08);
+    this.driverOffset.set(isBike ? 0 : 0.38, isBike ? 0.22 : 0.16, isBike ? -0.12 : 0.08);
     this.driverOffset.applyQuaternion(v.quaternion).add(v.position);
     entry.root.visible = true;
     entry.root.position.copy(this.driverOffset);

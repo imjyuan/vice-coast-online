@@ -122,7 +122,7 @@ export class PlayerControl {
     const isBike = v.archetype.dims.width < 1.1;
     const sinH = Math.sin(v.heading);
     const cosH = Math.cos(v.heading);
-    const seatX = isBike ? 0 : -0.38;
+    const seatX = isBike ? 0 : 0.38;
     const seatZ = isBike ? -0.12 : 0.08;
     const seatWorldX = v.position.x + seatX * cosH + seatZ * sinH;
     const seatWorldY = v.position.y + (isBike ? 0.22 : 0.16);
@@ -160,8 +160,8 @@ export class PlayerControl {
         v.setDriver(null);
         v.driverTypeId = null;
         // Drop the pulled-out driver slightly outside the door so the player visibly yanks them out.
-        const outX = door.x - cosH * 0.65;
-        const outZ = door.z + sinH * 0.65;
+        const outX = door.x + cosH * 0.65;
+        const outZ = door.z - sinH * 0.65;
         const pos = { x: outX, y: door.y, z: outZ };
         g.audio.play('ped.punch', { position: door });
         g.events.emit('vehicle:carjacked', { vehicle: v, position: pos, heading: v.heading + Math.PI / 2, driverTypeId });

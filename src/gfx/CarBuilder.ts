@@ -229,7 +229,7 @@ export function materialForPart(kind: CarPartKind, m: CarMaterials): Material {
 
 /** Local door position for a seat: 0 driver (left front), 1 passenger, 2/3 rear. */
 export function seatDoorLocal(a: VehicleArchetype, seat: number, outset: number, out: Vector3): Vector3 {
-  const side = seat % 2 === 0 ? -1 : 1;
+  const side = seat % 2 === 0 ? 1 : -1;
   const z = seat < 2 ? 0.3 : -1.0;
   return out.set(side * (a.dims.width / 2 + outset), 0, z);
 }
