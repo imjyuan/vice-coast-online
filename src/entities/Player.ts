@@ -345,9 +345,11 @@ export class Player implements Entity, IDamageable {
       this.position.copy(v.position);
       const heading = v.heading ?? this.heading;
       const isBike = (v.archetype?.dims.width ?? 2) < 1.1;
-      const seatLocalX = isBike ? 0 : 0.38;
+      const seatIdx = this.mounted.seat;
+      const isPassenger = seatIdx % 2 === 1;
+      const seatLocalX = isBike ? 0 : isPassenger ? -0.38 : 0.38;
       const seatLocalY = isBike ? 0.22 : 0.16;
-      const seatLocalZ = isBike ? -0.12 : 0.08;
+      const seatLocalZ = isBike ? -0.12 : seatIdx >= 2 ? -0.75 : 0.08;
       const sinH = Math.sin(heading);
       const cosH = Math.cos(heading);
       this.object3d.visible = true;
@@ -365,9 +367,9 @@ export class Player implements Entity, IDamageable {
       this.pose.blocking = false;
       this.pose.punch = 0;
       this.pose.fallen = 0;
-      this.pose.driving = true;
+      this.pose.driving = !isPassenger;
       this.pose.swimming = false;
-      this.pose.steer = v.controls?.steer ?? 0;
+      this.pose.steer = isPassenger ? 0 : (v.controls?.steer ?? 0);
       animatePed(this.rig, this.pose, dt);
       return;
     }

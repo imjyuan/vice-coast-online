@@ -352,6 +352,7 @@ export class Vehicle implements IVehicle {
     this.seats[idx] = who;
     this.rebuildOccupants();
     if (idx === 0 && who.kind === 'player') {
+      this.setDriver(null);
       this.playerDriven = true;
       this.driverTypeId = null;
       this.body.wakeUp();

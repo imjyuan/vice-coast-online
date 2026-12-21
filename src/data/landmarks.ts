@@ -99,7 +99,7 @@ export const LANDMARKS: readonly LandmarkDef[] = [
     district: 'viceBeach',
     style: 'hospital',
     interiorId: null,
-    ...corner([660, 100], 'SE', 36, 28, 15, 'W'),
+    ...corner([660, 100], 'SE', 36, 28, 15, 'W', 10, 6),
   },
   {
     id: 'police_downtown',
@@ -108,7 +108,7 @@ export const LANDMARKS: readonly LandmarkDef[] = [
     district: 'viceBeach',
     style: 'police',
     interiorId: null,
-    ...corner([660, -100], 'SW', 32, 26, 12, 'E', 6, 6),
+    ...corner([660, -100], 'SW', 32, 26, 12, 'E', 10, 6),
   },
   {
     id: 'police_gellhorn',
@@ -162,7 +162,7 @@ export const LANDMARKS: readonly LandmarkDef[] = [
     district: 'viceBeach',
     style: 'store',
     interiorId: 'store_gellhorn',
-    ...corner([660, -300], 'NE', 16, 14, 5.2, 'S', 6, 6),
+    ...corner([660, -300], 'NE', 16, 14, 5.2, 'S', 10, 6),
   },
   {
     id: 'store_downtown',
@@ -171,7 +171,7 @@ export const LANDMARKS: readonly LandmarkDef[] = [
     district: 'viceBeach',
     style: 'store',
     interiorId: 'store_downtown',
-    ...corner([660, 0], 'NE', 16, 14, 5.2, 'S', 6, 6),
+    ...corner([660, 0], 'NE', 16, 14, 5.2, 'S', 10, 6),
   },
   {
     id: 'store_beach',
@@ -189,7 +189,7 @@ export const LANDMARKS: readonly LandmarkDef[] = [
     district: 'viceBeach',
     style: 'gasStation',
     interiorId: 'gas_station',
-    ...corner([660, 200], 'SW', 22, 18, 5, 'E', 6, 6),
+    ...corner([660, 200], 'SW', 22, 18, 5, 'E', 10, 6),
   },
   {
     id: 'waffle_hut',
@@ -207,7 +207,7 @@ export const LANDMARKS: readonly LandmarkDef[] = [
     district: 'viceBeach',
     style: 'jewelry',
     interiorId: 'jewelry',
-    ...corner([660, -200], 'SE', 22, 18, 8, 'W', 6, 6),
+    ...corner([660, -200], 'SE', 22, 18, 8, 'W', 10, 6),
   },
   {
     id: 'bank',
@@ -216,7 +216,7 @@ export const LANDMARKS: readonly LandmarkDef[] = [
     district: 'viceBeach',
     style: 'bank',
     interiorId: 'bank',
-    ...corner([660, 300], 'NW', 26, 22, 12, 'E', 6, 6),
+    ...corner([660, 300], 'NW', 26, 22, 12, 'E', 10, 6),
   },
   {
     id: 'respray',

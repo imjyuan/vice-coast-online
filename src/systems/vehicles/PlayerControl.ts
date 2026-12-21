@@ -114,8 +114,12 @@ export class PlayerControl {
     }
 
     // Hold vehicle stationary while the door is opened & driver is pulled out.
+    if (v.driver) v.setDriver(null);
     v.controls.throttle = 0;
     v.controls.brake = 1;
+    v.controls.handbrake = true;
+    const lv = v.body.linvel();
+    v.body.setLinvel({ x: lv.x * 0.72, y: lv.y, z: lv.z * 0.72 }, true);
     p.elapsed += dt;
 
     const door = v.seatDoorPosition(0, this.door);
@@ -159,6 +163,9 @@ export class PlayerControl {
         const driverTypeId = v.driverTypeId ?? (v.isPolice ? 'cop' : 'business');
         v.setDriver(null);
         v.driverTypeId = null;
+        if (v.driverEntity && v.driverEntity !== player.entity) {
+          v.exit(v.driverEntity);
+        }
         // Drop the pulled-out driver slightly outside the door so the player visibly yanks them out.
         const outX = door.x + cosH * 0.65;
         const outZ = door.z - sinH * 0.65;
@@ -188,6 +195,13 @@ export class PlayerControl {
   private beginEnter(v: Vehicle, carjack: boolean): void {
     this.setPrompt(null);
     const player = this.game.player;
+    // Immediately detach AI driver & engage handbrake so a carjacked car never drives away on its own.
+    if (carjack) {
+      v.setDriver(null);
+      v.controls.throttle = 0;
+      v.controls.brake = 1;
+      v.controls.handbrake = true;
+    }
     this.pending = {
       vehicle: v,
       elapsed: 0,
@@ -202,14 +216,19 @@ export class PlayerControl {
   private completeEnter(v: Vehicle, carjack: boolean): void {
     const g = this.game;
     const door = v.seatDoorPosition(0, this.door);
+    v.setDriver(null);
+    if (v.driverEntity && v.driverEntity !== g.player.entity) {
+      v.exit(v.driverEntity);
+    }
     if (carjack) {
       const driverTypeId = v.driverTypeId ?? (v.isPolice ? 'cop' : 'business');
-      v.setDriver(null);
       v.driverTypeId = null;
       const pos = { x: door.x, y: door.y, z: door.z };
       g.events.emit('vehicle:carjacked', { vehicle: v, position: pos, heading: v.heading, driverTypeId });
       g.events.emit('crime:committed', { type: v.isPolice ? 'steal_police_vehicle' : 'carjack', position: pos, actor: 'player', loud: false });
     }
+    v.controls.handbrake = false;
+    v.controls.brake = 0;
     const seat = v.enter(g.player.entity, 0);
     if (seat < 0) return;
     g.player.mount(v, seat);
