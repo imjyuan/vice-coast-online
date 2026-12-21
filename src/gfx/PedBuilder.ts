@@ -145,7 +145,7 @@ function buildRpmPlayerRig(palette: PedPalette): PedRig | null {
   const h = box.max.y - box.min.y;
   const s = h > 0.1 ? 1.78 / h : 1;
   inner.scale.setScalar(s);
-  inner.position.y = -box.min.y * s;
+  inner.position.y = -box.min.y * s + 0.03;
 
   const meshes: Mesh[] = [];
   inner.traverse((c) => {
@@ -280,7 +280,9 @@ function buildHeroinePlayerRig(palette: PedPalette): PedRig | null {
   const h = box.max.y - box.min.y;
   const s = h > 0.1 ? 1.68 / h : 1;
   inner.scale.setScalar(s);
-  inner.position.y = -box.min.y * s;
+  // Compensate for pelvis drop during walk/run animations + 2 cm road surface mesh offset above ground collider.
+  const footLift = key === 'player_custom_female' ? 0.14 : 0.03;
+  inner.position.y = -box.min.y * s + footLift;
 
   const meshes: Mesh[] = [];
   inner.traverse((c) => {
@@ -364,7 +366,7 @@ function buildXbotPlayerRig(palette: PedPalette): PedRig | null {
   const h = box.max.y - box.min.y;
   const s = h > 0.1 ? 1.78 / h : 1;
   inner.scale.setScalar(s);
-  inner.position.y = -box.min.y * s;
+  inner.position.y = -box.min.y * s + 0.03;
 
   const meshes: Mesh[] = [];
   inner.traverse((c) => {
