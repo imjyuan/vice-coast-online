@@ -29,7 +29,7 @@ import { PedConfig } from './config';
 
 const ZERO_MATRIX = new Matrix4().makeScale(0, 0, 0);
 
-type AnimState = 'idle' | 'walk' | 'run' | 'punch' | 'block' | 'drive' | 'aim';
+type AnimState = 'idle' | 'walk' | 'run' | 'punch' | 'block' | 'drive' | 'sit' | 'aim';
 
 interface NpcVariant {
   key: ModelAssetKey;
@@ -153,6 +153,7 @@ export class PedRenderer {
       punch: find(/^Punch_Jab$/i) ?? find(/punch/i),
       block: find(/^Sword_Idle$/i) ?? find(/block|guard/i),
       drive: find(/^Driving_Loop$/i) ?? find(/^Sitting_Idle_Loop$/i),
+      sit: find(/^Sitting_Idle_Loop$/i) ?? find(/^Driving_Loop$/i),
       aim: find(/^Pistol_Aim_Neutral$/i) ?? find(/^Pistol_Idle_Loop$/i) ?? idle,
     };
   }
@@ -243,6 +244,7 @@ export class PedRenderer {
       punch: bind(this.clipMap.punch),
       block: bind(this.clipMap.block),
       drive: bind(this.clipMap.drive),
+      sit: bind(this.clipMap.sit),
       aim: bind(this.clipMap.aim),
     };
     idle?.play();
@@ -345,9 +347,11 @@ export class PedRenderer {
         const v = ped.vehicle as typeof ped.vehicle & { heading?: number; archetype?: { dims: { width: number } } };
         const heading = v.heading ?? ped.heading;
         const isBike = (v.archetype?.dims.width ?? 2) < 1.1;
-        const seatX = isBike ? 0 : ped.seat === 0 ? -0.38 : 0.38;
+        const isPassenger = ped.seat % 2 === 1;
+        // Left-hand-drive: seat 0/2 (driver / rear-left) on +X, seat 1/3 (front passenger / rear-right) on -X.
+        const seatX = isBike ? 0 : isPassenger ? -0.38 : 0.38;
         const seatY = isBike ? 0.22 : 0.16;
-        const seatZ = isBike ? -0.12 : 0.08;
+        const seatZ = isBike ? -0.12 : ped.seat >= 2 ? -0.75 : 0.08;
         const sinH = Math.sin(heading);
         const cosH = Math.cos(heading);
         rig.root.visible = true;
@@ -358,14 +362,15 @@ export class PedRenderer {
         );
         rig.root.rotation.set(0, heading, 0, 'YXZ');
         this.syncHeldWeapon(rig, null, false);
-        if (rig.state !== 'drive') {
+        const targetSeatState: AnimState = ped.seat === 0 ? 'drive' : 'sit';
+        if (rig.state !== targetSeatState) {
           const prev = rig.actions[rig.state];
-          const next = rig.actions.drive ?? rig.actions.idle;
+          const next = rig.actions[targetSeatState] ?? rig.actions.drive ?? rig.actions.idle;
           if (next) {
             next.reset().setEffectiveWeight(1).play();
             if (prev && prev !== next) prev.crossFadeTo(next, 0.16, false);
           }
-          rig.state = 'drive';
+          rig.state = targetSeatState;
         }
         return;
       }

@@ -51,6 +51,8 @@ export interface PedPose {
   jumping?: boolean;
   /** Seated driving pose inside/on a vehicle (optional). */
   driving?: boolean;
+  /** Seated passenger pose inside a vehicle (optional). */
+  sitting?: boolean;
   /** Steering wheel input -1..1 while driving (optional). */
   steer?: number;
   /** Swimming in water (optional). */
@@ -82,11 +84,12 @@ export interface PedRig {
       punch?: AnimationAction | null;
       block?: AnimationAction | null;
       drive?: AnimationAction | null;
+      sit?: AnimationAction | null;
       swimIdle?: AnimationAction | null;
       swimFwd?: AnimationAction | null;
       aim?: AnimationAction | null;
     };
-    state: 'idle' | 'walk' | 'run' | 'jump' | 'punch' | 'block' | 'drive' | 'swimIdle' | 'swimFwd' | 'aim';
+    state: 'idle' | 'walk' | 'run' | 'jump' | 'punch' | 'block' | 'drive' | 'sit' | 'swimIdle' | 'swimFwd' | 'aim';
     gunMount?: Group;
     gunMesh?: Group | null;
     weaponId?: string | null;
@@ -304,6 +307,7 @@ function buildHeroinePlayerRig(palette: PedPalette): PedRig | null {
   const punchRaw = findClip(/^Punch_Jab$/i) ?? findClip(/punch/i);
   const blockRaw = findClip(/^Sword_Idle$/i) ?? findClip(/block|guard/i);
   const driveRaw = findClip(/^Driving_Loop$/i) ?? findClip(/^Sitting_Idle_Loop$/i);
+  const sitRaw = findClip(/^Sitting_Idle_Loop$/i) ?? driveRaw;
   const swimIdleRaw = findClip(/^Swim_Idle_Loop$/i) ?? findClip(/swim.*idle/i);
   const swimFwdRaw = findClip(/^Swim_Fwd_Loop$/i) ?? findClip(/swim/i) ?? swimIdleRaw;
   const aimRaw = findClip(/^Pistol_Aim_Neutral$/i) ?? findClip(/^Pistol_Idle_Loop$/i);
@@ -316,6 +320,7 @@ function buildHeroinePlayerRig(palette: PedPalette): PedRig | null {
   const punch = punchRaw ? mixer.clipAction(punchRaw) : null;
   const block = blockRaw ? mixer.clipAction(blockRaw) : null;
   const drive = driveRaw ? mixer.clipAction(driveRaw) : null;
+  const sit = sitRaw ? mixer.clipAction(sitRaw) : null;
   const swimIdle = swimIdleRaw ? mixer.clipAction(swimIdleRaw) : null;
   const swimFwd = swimFwdRaw ? mixer.clipAction(swimFwdRaw) : null;
   const aim = aimRaw ? mixer.clipAction(aimRaw) : null;
@@ -348,7 +353,7 @@ function buildHeroinePlayerRig(palette: PedPalette): PedRig | null {
     isCustomModel: true,
     rpmAnim: {
       mixer,
-      actions: { idle, walk, run, jump, punch, block, drive, swimIdle, swimFwd, aim },
+      actions: { idle, walk, run, jump, punch, block, drive, sit, swimIdle, swimFwd, aim },
       state: 'idle',
       gunMount,
       gunMesh: null,
@@ -516,6 +521,7 @@ export function buildPed(palette: PedPalette, usePlayerModel = false): PedRig {
 export function animatePed(rig: PedRig, pose: PedPose, dt = 0): void {
   if (rig.rpmAnim) {
     const hasDriveClip = Boolean(rig.rpmAnim.actions.drive);
+    const hasSitClip = Boolean(rig.rpmAnim.actions.sit ?? rig.rpmAnim.actions.drive);
     const hasJumpClip = Boolean(rig.rpmAnim.actions.jump);
     const hasPunchClip = Boolean(rig.rpmAnim.actions.punch);
     const hasBlockClip = Boolean(rig.rpmAnim.actions.block);
@@ -527,10 +533,14 @@ export function animatePed(rig: PedRig, pose: PedPose, dt = 0): void {
     const isWalkingNow = curState === 'walk';
     const wantRun = isRunningNow ? pose.speed01 >= 0.36 : pose.speed01 >= 0.5;
     const wantWalk = isWalkingNow ? pose.speed01 >= 0.04 : pose.speed01 >= 0.08;
-    const nextState: 'idle' | 'walk' | 'run' | 'jump' | 'punch' | 'block' | 'drive' | 'swimIdle' | 'swimFwd' | 'aim' =
+    const nextState: 'idle' | 'walk' | 'run' | 'jump' | 'punch' | 'block' | 'drive' | 'sit' | 'swimIdle' | 'swimFwd' | 'aim' =
       pose.driving && hasDriveClip
         ? 'drive'
-        : pose.swimming && (hasSwimFwdClip || hasSwimIdleClip)
+        : pose.sitting && hasSitClip
+          ? rig.rpmAnim.actions.sit
+            ? 'sit'
+            : 'drive'
+          : pose.swimming && (hasSwimFwdClip || hasSwimIdleClip)
           ? pose.speed01 >= 0.12 && hasSwimFwdClip
             ? 'swimFwd'
             : hasSwimIdleClip
@@ -550,7 +560,7 @@ export function animatePed(rig: PedRig, pose: PedPose, dt = 0): void {
                       ? 'walk'
                       : 'idle';
     if (rig.rpmAnim.gunMount) {
-      const wantGun = !pose.driving && !pose.swimming && pose.fallen <= 0 && pose.weaponId && pose.weaponId !== 'fists' ? pose.weaponId : null;
+      const wantGun = !pose.driving && !pose.sitting && !pose.swimming && pose.fallen <= 0 && pose.weaponId && pose.weaponId !== 'fists' ? pose.weaponId : null;
       if (wantGun !== rig.rpmAnim.weaponId) {
         if (rig.rpmAnim.gunMesh) {
           rig.rpmAnim.gunMount.remove(rig.rpmAnim.gunMesh);

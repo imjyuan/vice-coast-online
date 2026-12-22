@@ -54,12 +54,20 @@ export function stepPedMotion(ped: Ped, dt: number, controller: KinematicCharact
     if (fx * fx + fz * fz > 0.01) ped.heading = turnToward(ped.heading, Math.atan2(fx, fz), M.turnRate * dt);
   }
 
-  if (ped.grounded) ped.vy = -1;
+  const wasGrounded = ped.grounded;
+  if (wasGrounded) ped.vy = 0;
   else ped.vy = Math.max(M.terminalFall, ped.vy + M.gravity * dt);
 
-  ped.desired.set(vel.x * dt, ped.vy * dt, vel.z * dt);
+  ped.desired.set(vel.x * dt, wasGrounded && ped.vy <= 0 ? 0 : ped.vy * dt, vel.z * dt);
   controller.computeColliderMovement(collider, ped.desired, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, PED_MOVE_GROUPS);
-  const move = controller.computedMovement();
+  let move = controller.computedMovement();
+  const desH = Math.hypot(ped.desired.x, ped.desired.z);
+  if (wasGrounded && desH > 0.002 && Math.hypot(move.x, move.z) < desH * 0.35) {
+    ped.desired.y = 0.02;
+    controller.computeColliderMovement(collider, ped.desired, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, PED_MOVE_GROUPS);
+    const retry = controller.computedMovement();
+    if (Math.hypot(retry.x, retry.z) > Math.hypot(move.x, move.z)) move = retry;
+  }
   ped.grounded = controller.computedGrounded();
   const t = body.translation();
   const nx = t.x + move.x;

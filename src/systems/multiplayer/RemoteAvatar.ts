@@ -200,7 +200,7 @@ export class RemoteAvatar {
     if (s.driving && s.vehicleArchetype) {
       this.ensureVehicleMesh(s.vehicleArchetype, s.vehicleColor);
       const isBike = s.vehicleArchetype === 'bike' || s.vehicleArchetype === 'scooter';
-      this.charPivot.position.set(isBike ? 0 : -0.38, isBike ? 0.22 : 0.16, isBike ? -0.12 : 0.08);
+      this.charPivot.position.set(isBike ? 0 : 0.38, isBike ? 0.22 : 0.16, isBike ? -0.12 : 0.08);
       this.tagSprite.position.y = 2.45;
     } else {
       if (this.vehicleGroup) this.vehicleGroup.visible = false;

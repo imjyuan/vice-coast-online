@@ -255,7 +255,7 @@ export class Player implements Entity, IDamageable {
       this.controller.disableSnapToGround();
     } else if (this.grounded) {
       this.controller.enableSnapToGround(P.snapToGround);
-      if (this.velocity.y < 0) this.velocity.y = -1;
+      if (this.velocity.y < 0) this.velocity.y = 0;
     } else {
       if (this.velocity.y <= 0) this.controller.enableSnapToGround(P.snapToGround);
       this.velocity.y = Math.max(P.terminalFall, this.velocity.y + P.gravity * dt);
@@ -286,12 +286,13 @@ export class Player implements Entity, IDamageable {
 
   private applyGravityOnly(dt: number): void {
     if (!this.grounded) this.velocity.y = Math.max(P.terminalFall, this.velocity.y + P.gravity * dt);
-    else this.velocity.y = -1;
+    else this.velocity.y = 0;
     this.moveBody(dt);
   }
 
   private moveBody(dt: number): void {
-    this.desired.set(this.velocity.x * dt, this.velocity.y * dt, this.velocity.z * dt);
+    const wasGrounded = this.grounded;
+    this.desired.set(this.velocity.x * dt, wasGrounded && this.velocity.y <= 0 ? 0 : this.velocity.y * dt, this.velocity.z * dt);
     this.controller.computeColliderMovement(
       this.collider,
       this.desired,
@@ -303,8 +304,25 @@ export class Player implements Entity, IDamageable {
     let moveX = move.x;
     let moveY = move.y;
     let moveZ = move.z;
+    // Clear Rapier f32 phantom grazing stops on large flat ground cuboids/seams with a tiny +2 cm lift retry.
+    if (wasGrounded && desH > 0.002 && Math.hypot(moveX, moveZ) < desH * 0.35) {
+      this.desired.y = 0.02;
+      this.controller.computeColliderMovement(
+        this.collider,
+        this.desired,
+        RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+        interactionGroups(Groups.PLAYER, Groups.STATIC | Groups.VEHICLE | Groups.PED),
+      );
+      const liftRetry = this.controller.computedMovement();
+      if (Math.hypot(liftRetry.x, liftRetry.z) > Math.hypot(moveX, moveZ)) {
+        moveX = liftRetry.x;
+        moveY = liftRetry.y;
+        moveZ = liftRetry.z;
+      }
+    }
     if (desH > 0.002 && Math.hypot(moveX, moveZ) < desH * 0.25) {
       // Never let a dense NPC crowd on the sidewalk/road trap the player capsule.
+      this.desired.y = wasGrounded ? 0.02 : this.desired.y;
       this.controller.computeColliderMovement(
         this.collider,
         this.desired,
@@ -326,7 +344,7 @@ export class Player implements Entity, IDamageable {
     const nz = t.z + moveZ;
     this.body.setNextKinematicTranslation({ x: nx, y: ny, z: nz });
     this.currPos.set(nx, ny - CAPSULE_CENTER_Y, nz);
-    if (this.grounded && this.velocity.y < 0) this.velocity.y = -1;
+    if (this.grounded && this.velocity.y < 0) this.velocity.y = 0;
     // Hitting a ceiling while rising: kill vertical velocity so we do not "stick".
     if (this.velocity.y > 0 && moveY < this.desired.y * 0.5) this.velocity.y = 0;
   }
@@ -371,12 +389,14 @@ export class Player implements Entity, IDamageable {
       this.pose.punch = 0;
       this.pose.fallen = 0;
       this.pose.driving = !isPassenger;
+      this.pose.sitting = isPassenger;
       this.pose.swimming = false;
       this.pose.steer = isPassenger ? 0 : (v.controls?.steer ?? 0);
       animatePed(this.rig, this.pose, dt);
       return;
     }
     this.pose.driving = false;
+    this.pose.sitting = false;
     this.pose.steer = 0;
     this.position.lerpVectors(this.prevPos, this.currPos, alpha);
     this.object3d.position.copy(this.position);
