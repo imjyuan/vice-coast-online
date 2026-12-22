@@ -298,7 +298,7 @@ function buildHeroinePlayerRig(palette: PedPalette): PedRig | null {
   const clips = getLoadedAnimations(key);
   const findClip = (re: RegExp): AnimationClip | null => clips.find((c) => re.test(c.name)) ?? null;
   const idleRaw = findClip(/^Idle_Loop$/i) ?? findClip(/idle/i) ?? clips[0] ?? null;
-  const walkRaw = findClip(/^Walk_Formal_Loop$/i) ?? findClip(/^Walk_Loop$/i) ?? findClip(/walk/i) ?? idleRaw;
+  const walkRaw = findClip(/^Walk_Loop$/i) ?? findClip(/^Walk_Formal_Loop$/i) ?? findClip(/walk/i) ?? idleRaw;
   const runRaw = findClip(/^Sprint_Loop$/i) ?? findClip(/jog|run/i) ?? walkRaw;
   const jumpRaw = findClip(/^Jump_Loop$/i) ?? findClip(/jump/i);
   const punchRaw = findClip(/^Punch_Jab$/i) ?? findClip(/punch/i);
@@ -522,6 +522,11 @@ export function animatePed(rig: PedRig, pose: PedPose, dt = 0): void {
     const hasSwimIdleClip = Boolean(rig.rpmAnim.actions.swimIdle);
     const hasSwimFwdClip = Boolean(rig.rpmAnim.actions.swimFwd);
     const hasAimClip = Boolean(rig.rpmAnim.actions.aim);
+    const curState = rig.rpmAnim.state;
+    const isRunningNow = curState === 'run';
+    const isWalkingNow = curState === 'walk';
+    const wantRun = isRunningNow ? pose.speed01 >= 0.36 : pose.speed01 >= 0.5;
+    const wantWalk = isWalkingNow ? pose.speed01 >= 0.04 : pose.speed01 >= 0.08;
     const nextState: 'idle' | 'walk' | 'run' | 'jump' | 'punch' | 'block' | 'drive' | 'swimIdle' | 'swimFwd' | 'aim' =
       pose.driving && hasDriveClip
         ? 'drive'
@@ -539,9 +544,9 @@ export function animatePed(rig: PedRig, pose: PedPose, dt = 0): void {
                 ? 'jump'
                 : pose.aiming && hasAimClip && pose.speed01 < 0.08
                   ? 'aim'
-                  : pose.speed01 >= 0.6
+                  : wantRun
                     ? 'run'
-                    : pose.speed01 >= 0.08
+                    : wantWalk
                       ? 'walk'
                       : 'idle';
     if (rig.rpmAnim.gunMount) {
@@ -565,12 +570,22 @@ export function animatePed(rig: PedRig, pose: PedPose, dt = 0): void {
       const prev = rig.rpmAnim.actions[rig.rpmAnim.state];
       const next = rig.rpmAnim.actions[nextState];
       if (next) {
-        next.reset().setEffectiveWeight(1).play();
-        if (prev && prev !== next) prev.crossFadeTo(next, 0.16, false);
+        for (const act of Object.values(rig.rpmAnim.actions)) {
+          if (act && act !== next && act !== prev) act.stop();
+        }
+        const locoBlend = (rig.rpmAnim.state === 'walk' && nextState === 'run') || (rig.rpmAnim.state === 'run' && nextState === 'walk');
+        next.enabled = true;
+        if (!locoBlend) next.reset();
+        next.setEffectiveTimeScale(1).setEffectiveWeight(1).play();
+        if (prev && prev !== next) prev.crossFadeTo(next, locoBlend ? 0.22 : 0.16, false);
       }
       rig.rpmAnim.state = nextState;
     }
-    const animDt = pose.swimming ? dt * (0.85 + 0.55 * pose.speed01) : dt;
+    const animDt = pose.swimming
+      ? dt * (0.85 + 0.55 * pose.speed01)
+      : nextState === 'run' || nextState === 'walk'
+        ? dt * (0.82 + 0.38 * pose.speed01)
+        : dt;
     if (animDt > 0) rig.rpmAnim.mixer.update(animDt);
     if (pose.driving && !hasDriveClip) {
       applyDrivingBonePose(rig.root, pose);

@@ -84,6 +84,7 @@ export class Player implements Entity, IDamageable {
   private jumpBuffer = 0;
   private coyoteTimer = 0;
   private punchTimer = 0;
+  private lastActualSpeed = 0;
   private readonly quat = new Quaternion();
 
   constructor(private readonly game: Game, spawn: V3, heading: number) {
@@ -271,8 +272,9 @@ export class Player implements Entity, IDamageable {
     else if (len > 0.01) targetHeading = Math.atan2(this.wantVel.x, this.wantVel.z);
     this.heading = turnToward(this.heading, targetHeading, P.turnRateRadPerSec * dt);
 
-    const horizontalSpeed = Math.hypot(this.velocity.x, this.velocity.z);
-    this.moveSpeed01 = Math.min(1, horizontalSpeed / P.sprintSpeed);
+    const horizontalSpeed = Math.min(Math.hypot(this.velocity.x, this.velocity.z), this.lastActualSpeed + 0.8);
+    const targetSpeed01 = Math.min(1, horizontalSpeed / P.sprintSpeed);
+    this.moveSpeed01 += (targetSpeed01 - this.moveSpeed01) * Math.min(1, dt * 14);
     this.pose.phase += dt * (4 + 6 * this.moveSpeed01) * (horizontalSpeed > 0.2 ? 1 : 0);
   }
 
@@ -301,7 +303,7 @@ export class Player implements Entity, IDamageable {
     let moveX = move.x;
     let moveY = move.y;
     let moveZ = move.z;
-    if (desH > 0.002 && Math.hypot(moveX, moveZ) < desH * 0.2) {
+    if (desH > 0.002 && Math.hypot(moveX, moveZ) < desH * 0.25) {
       // Never let a dense NPC crowd on the sidewalk/road trap the player capsule.
       this.controller.computeColliderMovement(
         this.collider,
@@ -316,6 +318,7 @@ export class Player implements Entity, IDamageable {
         moveZ = retry.z;
       }
     }
+    this.lastActualSpeed = dt > 1e-4 ? Math.hypot(moveX, moveZ) / dt : 0;
     this.grounded = this.controller.computedGrounded();
     const t = this.body.translation();
     const nx = t.x + moveX;
@@ -381,7 +384,8 @@ export class Player implements Entity, IDamageable {
     this.quat.setFromAxisAngle(UP, this.heading);
     this.pose.speed01 = this.isAlive ? this.moveSpeed01 : 0;
     this.pose.swimming = this.swimming && this.isAlive;
-    this.pose.jumping = !this.grounded && !this.swimming && this.isAlive;
+    // Debounce airborne state with coyoteTimer so 1-frame road/curb contact blips never flash Jump_Loop.
+    this.pose.jumping = !this.grounded && (this.coyoteTimer <= 0 || this.velocity.y > 0.6) && !this.swimming && this.isAlive;
     const isFists = !this.game.systems.has('weapons') || this.game.weapons?.current === 'fists';
     this.pose.blocking = this.aiming && isFists && this.isAlive && !this.swimming;
     this.pose.aiming = this.aiming && !isFists && this.isAlive && !this.swimming;
