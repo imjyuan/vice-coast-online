@@ -120,7 +120,7 @@ export class MultiplayerPanel {
     const card = el('div', 'mp-card');
 
     const header = el('div', 'mp-header');
-    header.appendChild(el('div', 'mp-title', 'LEONIDA ONLINE · 联机大厅'));
+    header.appendChild(el('div', 'mp-title', '罪恶海岸 Online · 联机大厅'));
     const closeBtn = el('button', 'mp-close-btn', '关闭 (O / Esc)');
     closeBtn.addEventListener('click', () => this.setModalOpen(false));
     header.appendChild(closeBtn);
@@ -139,10 +139,10 @@ export class MultiplayerPanel {
     this.roomInput.maxLength = 12;
     roomField.appendChild(this.roomInput);
 
-    const serverField = el('label', 'mp-field', '公网服务器 (留空自动连接当前站点)');
+    const serverField = el('label', 'mp-field', location.hostname.endsWith('.github.io') ? '公网服务器（需填写 wss:// 地址）' : '公网服务器（留空使用当前站点）');
     this.serverInput = document.createElement('input');
     this.serverInput.value = initialServerUrl;
-    this.serverInput.placeholder = '默认自动 (支持 wss:// 公网地址)';
+    this.serverInput.placeholder = location.hostname.endsWith('.github.io') ? 'wss://…' : '默认自动 (支持 wss:// 公网地址)';
     this.serverInput.style.width = '220px';
     serverField.appendChild(this.serverInput);
 

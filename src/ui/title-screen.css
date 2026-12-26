@@ -1,119 +1,113 @@
 .title {
+  --inset: max(7vw, 26px);
   position: absolute;
   inset: 0;
+  z-index: 7;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 0 0 0 9vw;
-  box-sizing: border-box;
+  align-items: flex-start;
+  padding: 0 var(--inset) 4vh;
+  overflow: hidden;
   background:
-    linear-gradient(90deg, rgba(6, 8, 14, 0.82) 0%, rgba(6, 8, 14, 0.55) 45%, rgba(6, 8, 14, 0.1) 100%),
-    linear-gradient(180deg, rgba(6, 8, 14, 0.35) 0%, rgba(6, 8, 14, 0) 30%, rgba(6, 8, 14, 0) 70%, rgba(6, 8, 14, 0.7) 100%);
-  z-index: 7;
+    linear-gradient(0deg, rgba(8, 13, 34, .78), transparent 24%),
+    linear-gradient(90deg, rgba(12, 16, 43, .89), rgba(12, 16, 43, .53) 29%, transparent 62%);
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
 }
 
-.title[hidden] {
-  display: none;
-}
+.title[hidden], .title .menu-button[hidden], body:has(.title:not([hidden])) .mp-badge { display: none }
 
-.title-logo {
-  font: 172px/0.9 var(--font-display);
-  letter-spacing: 10px;
-  text-transform: uppercase;
-  color: #fff;
-  text-shadow:
-    0 0 6px rgba(255, 255, 255, 0.9),
-    0 0 22px var(--color-accent-pink),
-    0 0 48px var(--color-accent-pink),
-    -3px 0 12px var(--color-accent-cyan),
-    3px 0 12px var(--color-accent-pink),
-    0 8px 10px rgba(0, 0, 0, 0.9);
-  animation: title-glow 3.6s ease-in-out infinite alternate;
-  margin-left: -6px;
-}
-
-@keyframes title-glow {
-  to {
-    text-shadow:
-      0 0 8px rgba(255, 255, 255, 0.95),
-      0 0 28px var(--color-accent-cyan),
-      0 0 60px var(--color-accent-pink),
-      -3px 0 14px var(--color-accent-pink),
-      3px 0 14px var(--color-accent-cyan),
-      0 8px 10px rgba(0, 0, 0, 0.9);
-  }
-}
-
-.title-sub {
-  margin-top: 8px;
-  font: 22px var(--font-ui);
-  letter-spacing: 6px;
-  text-transform: uppercase;
-  color: var(--color-accent-cyan);
-  text-shadow: var(--shadow-text);
-}
-
-.title-enter-cta {
-  margin-top: 32px;
-  display: inline-flex;
+.title-mark {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  width: fit-content;
-  padding: 12px 26px;
-  border: 2px solid var(--color-accent-cyan);
-  border-radius: 999px;
-  background: linear-gradient(90deg, rgba(53, 230, 255, 0.22), rgba(255, 79, 163, 0.22));
-  color: #fff;
-  font: 700 20px var(--font-ui);
-  letter-spacing: 2px;
-  cursor: pointer;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
-  box-shadow: 0 0 22px rgba(53, 230, 255, 0.35);
-  animation: enter-pulse 1.8s ease-in-out infinite;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  gap: .62em;
+  color: #fff3d8;
+  font: italic 900 clamp(15px, 2vw, 31px)/1 Impact, "Arial Narrow", sans-serif;
+  letter-spacing: .15em;
+  text-shadow: 0 2px 8px #230e45aa;
 }
-
-.title-enter-cta:hover {
-  transform: scale(1.04);
-  box-shadow: 0 0 32px rgba(255, 79, 163, 0.65);
+.title-mark b { color: #7af5df; font-weight: inherit }
+.title-sun {
+  width: 1.75em;
+  height: 1.75em;
+  background: linear-gradient(#ffea8d, #ff8a6f 48%, #ff427b 85%);
+  border-radius: 50%;
+  mask-image: linear-gradient(#000 48%, transparent 48% 52%, #000 52% 62%, transparent 62% 67%,
+      #000 67% 75%, transparent 75% 81%, #000 81% 87%, transparent 87% 93%, #000 93%);
 }
-
-@keyframes enter-pulse {
-  0%, 100% {
-    opacity: 0.88;
-    box-shadow: 0 0 16px rgba(53, 230, 255, 0.3);
-  }
-  50% {
-    opacity: 1;
-    box-shadow: 0 0 28px rgba(53, 230, 255, 0.65);
-  }
+.title-logo {
+  margin: .08em 0 .52em -.045em;
+  font-size: clamp(55px, min(8.4vw, 15vh), 154px);
+  line-height: 1.2;
+  font-weight: 900;
+  letter-spacing: .018em;
+  -webkit-text-stroke: .018em;
+  white-space: nowrap;
+  transform: skew(-9deg);
+  color: #fff7e4;
+  text-shadow: -.017em .047em #f95b72, -.038em .087em #76264c, 0 .13em .2em #180b32b3;
 }
-
-.title-buttons {
-  margin-top: 26px;
-  width: 300px;
-}
-
+.title-buttons { width: clamp(252px,24vw,354px) }
 .title-buttons .menu-button {
-  font-size: 28px;
-  padding: 12px 20px;
-  background: rgba(0, 0, 0, 0.45);
-}
-
-.title-footer {
-  position: absolute;
-  left: 9vw;
-  right: 9vw;
-  bottom: 34px;
   display: flex;
   justify-content: space-between;
-  font: 13px var(--font-ui);
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  color: var(--color-muted);
-  text-shadow: var(--shadow-text);
+  align-items: center;
+  padding: clamp(11px,1.9vh,18px) 1em;
+  border: none;
+  border-radius: 3px;
+  color: #fffbf2;
+  font: 700 clamp(16px,1.36vw,22px)/1.25 "Microsoft YaHei", sans-serif;
+  letter-spacing: .07em;
+  background: #10192dd4;
+  text-shadow: none;
+  transition: transform .14s, background .14s;
 }
-
-.title-footer .menu-key {
-  margin-right: 5px;
+.title-buttons .menu-button + .menu-button { margin-top: 9px }
+.title-buttons .menu-button.selected, .title-buttons .menu-button:focus-visible {
+  color: #102238;
+  background: linear-gradient(106deg, #94ffdf, #58e6ec);
+  box-shadow: 0 4px 26px #08193561;
+  transform: translateX(5px);
+}
+.title kbd {
+  font: 700 12px/1.3 Arial,sans-serif;
+  padding: .2em .46em;
+  letter-spacing: .04em;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+}
+.title-buttons kbd { visibility: hidden }
+.title-buttons .selected kbd { visibility: visible }
+.title-footer {
+  position: absolute;
+  bottom: max(4.8vh, env(safe-area-inset-bottom));
+  display: flex;
+  gap: clamp(12px, 2.2vw, 34px);
+  font-size: 13px;
+  color: #fff9f2;
+  text-shadow: 0 1px 4px #000;
+}
+.title-footer span { display: inline-flex; align-items: center; gap: .6em }
+.title-footer kbd { border-color: #fff8; background: #16112c70 }
+@media(max-width: 760px) {
+  .title-footer span:nth-child(n+4) { display: none }
+  .title-footer { font-size: 12px }
+}
+@media(max-aspect-ratio: 4/5) {
+  .title {
+    justify-content: flex-end;
+    padding-bottom: 13vh;
+    background: linear-gradient(0deg, #090d26fa, #131c43ad 36%, transparent 67%);
+  }
+  .title-logo { font-size: 17vw }
+  .title-buttons { width: min(81vw, 340px) }
+}
+@media(max-height: 510px) {
+  .title-logo { font-size: min(12vw, 15vh); margin-bottom: .35em }
+  .title-buttons .menu-button { padding-block: 8px; font-size: 15px }
+  .title-footer { display: none }
+  .title { justify-content: center; padding-block: 0 }
+}
+@media(prefers-reduced-motion: reduce) {
+  .title-buttons .menu-button { transition: none }
 }

@@ -91,16 +91,17 @@ export class MultiplayerSystem implements GameSystem {
       onModalToggle: (open) => {
         if (open) {
           this.game.input.pushBlocker('mp_modal');
-          if (document.pointerLockElement) document.exitPointerLock();
+          this.game.input.exitPointerLock();
           this.panel.updatePlayersList(Array.from(this.latestPlayers.values()), this.localId);
         } else {
           this.game.input.popBlocker('mp_modal');
+          if (!this.game.input.isBlocked) this.game.input.requestPointerLock();
         }
       },
       onChatToggle: (open) => {
         if (open) {
           this.game.input.pushBlocker('mp_chat');
-          if (document.pointerLockElement) document.exitPointerLock();
+          this.game.input.exitPointerLock();
         } else {
           this.game.input.popBlocker('mp_chat');
         }
@@ -188,6 +189,7 @@ export class MultiplayerSystem implements GameSystem {
       this.panel.setModalOpen(!this.panel.modalOpen);
     } else if (e.code === 'Escape' && this.panel.modalOpen) {
       e.preventDefault();
+      this.game.input.consume('Escape');
       this.panel.setModalOpen(false);
     } else if (e.code === 'KeyT' && this.connState === 'connected' && !this.panel.modalOpen && !this.game.input.isBlocked) {
       e.preventDefault();

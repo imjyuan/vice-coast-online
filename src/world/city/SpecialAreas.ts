@@ -1,14 +1,19 @@
-import { Box3, BufferAttribute, Group, Mesh, PlaneGeometry, PointLight, Vector3 } from 'three';
+import { Box3, Group, Mesh, PointLight, Vector3 } from 'three';
 import { Config } from '../../core/Config';
 import type { Random } from '../../core/Random';
 import { DISTRICT_BY_ID } from '../../data/districts';
-import { addBuilding, solidBox, type BuildContext, type Lot } from '../../gfx/BuildingBuilder';
+import { addBuilding, type BuildContext, type Lot } from '../../gfx/BuildingBuilder';
 import { cloneModelScene, cloneScaledToHeight, getMergedPropGeometry } from '../../gfx/ModelAssets';
 import type { CityMaterials } from '../../gfx/Materials';
 import { Groups, type Physics } from '../../physics/Physics';
 import type { Props } from '../Props';
 import type { RoadGraph } from '../RoadGraph';
+import { buildBeachPier } from './BeachPier';
+import { addPlanter } from './BeachPlants';
+import { addCabana, addRescueFlag, beachGeometry } from './BeachResort';
+import { BEACH_X } from './Ground';
 import type { ChunkBatches } from './ChunkBatches';
+import { buildSailboats } from './Sailboats';
 import type { StaticEntities } from './StaticEntities';
 
 const W = Config.world;
@@ -26,9 +31,8 @@ export interface SpecialAreaOptions {
 }
 
 /**
- * Hand-authored set pieces: Vice Beach sand/boardwalk/pier and bayfront hotels,
- * the Docks cranes and marina, Grassrivers shacks and reeds, the Port Gellhorn
- * trailer park, plus street furniture along every sidewalk.
+ * Vice Beach, its boardwalk and pier, the villa plaza and bayfront hotels,
+ * plus street furniture along every sidewalk.
  */
 export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; buildings: number } {
   const { batches, physics, entities, props, rng, materials, parent, graph } = opts;
@@ -44,14 +48,10 @@ export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; b
 
   function beach(): void {
     // Sand strip east of the boardwalk down to the water line.
-    const sand = new Mesh(new PlaneGeometry(W.island.x1 - 878, W.island.z1 - W.island.z0, 1, 1), materials.sand);
-    sand.rotation.x = -Math.PI / 2;
-    sand.position.set((878 + W.island.x1) / 2, 0.03, 0);
+    const sand = new Mesh(beachGeometry(BEACH_X), materials.sand);
+    sand.position.set((BEACH_X + W.island.x1) / 2, 0, 0);
     sand.receiveShadow = true;
     sand.name = 'beachSand';
-    const uv = sand.geometry.getAttribute('uv');
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 8, uv.getY(i) * 160);
-    sand.geometry.setAttribute('color', new BufferAttribute(new Float32Array(uv.count * 3).fill(1), 3));
     sand.matrixAutoUpdate = false;
     sand.updateMatrix();
     parent.add(sand);
@@ -60,7 +60,7 @@ export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; b
     // Boardwalk: low coastal planks between Ocean Drive's sidewalk and the sand (vehicles can cross freely onto the beach).
     for (let z = W.island.z0 + 10; z < W.island.z1 - 10; z += 40) {
       const len = Math.min(40, W.island.z1 - 10 - z);
-      batches.layer(874, z + len / 2, 'planks').addBox(874, 0.06, z + len / 2, 8, 0.12, len, 0xa57a4e, { uvScale: 4, topColor: 0xb8895a });
+      batches.layer(874, z + len / 2, 'planks').addBox(874, 0.06, z + len / 2, 8, 0.12, len, 0xefdbb9, { uvScale: 3 });
       physics.addStaticCuboid(
         { x: 874, y: 0.06, z: z + len / 2 },
         { x: 4, y: 0.06, z: len / 2 },
@@ -71,9 +71,10 @@ export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; b
       props.add('palm', 871 + rng.range(-0.5, 0.5), 0.12, z + rng.range(-3, 3), rng.range(0, 6.28), rng.range(0.85, 1.15));
       if (rng.chance(0.35)) props.add('bench', 877, 0.12, z + 5, Math.PI / 2);
     }
-    for (let z = W.island.z0 + 70; z < W.island.z1 - 40; z += 150) props.add('lifeguard', 915, 0.03, z, Math.PI / 2);
-    // Hero lifeguard tower right near the Vice Beach spawn plaza.
-    props.add('lifeguard', 915, 0.03, 25, Math.PI / 2);
+    for (const z of [-350, -200, -50, 25, 100, 250]) {
+      props.add('lifeguard', 915, 0, z, Math.PI / 2);
+      addRescueFlag(batches.layer(915, z, 'flat'), 915, z);
+    }
     // Coastal scooter parked near the beach spawn (matches reference video).
     for (const [sx, sz, rot] of [
       [904.5, 30, -0.35],
@@ -89,34 +90,19 @@ export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; b
       }
     }
     const hasCustomUmbrella = Boolean(getMergedPropGeometry('umbrella'));
-    const umbrellaColors = hasCustomUmbrella ? [0xffffff] : [0xff4fa3, 0x35e6ff, 0xffd23f, 0xffffff, 0xff7a3a];
+    const umbrellaColors = hasCustomUmbrella ? [0xffffff, 0xffeedb, 0xffd5e9, 0xb5f7ff] : [0xff7167, 0x23bcc5, 0xffbd42, 0xfff5dc];
+    // Staggered pairs with space around the pier, the lifeguard stairs, spawn
+    // and the beach race checkpoint. The loungers face the ocean (+X).
     for (let i = 0; i < 90; i++) {
-      const z = rng.range(W.island.z0 + 20, W.island.z1 - 20);
-      props.add('umbrella', rng.range(884, 926), 0.03, z, rng.range(0, 6.28), rng.range(0.85, 1.1), rng.pick(umbrellaColors));
+      const bay = Math.floor(i / 2) - 22;
+      const isOuter = i % 2 === 0;
+      const center = bay === 1 ? 15 : bay === 2 ? 22 : (bay - 0.5) * 18;
+      const scatter = Math.abs(center) > 35 ? 5.8 : 1.24;
+      const z = center + rng.range(-scatter, scatter);
+      const x = isOuter ? rng.range(921, 928) : rng.range(895, 900);
+      props.add('umbrella', x, 0, z, Math.PI / 2 + rng.range(-0.44, 0.44), rng.range(0.93, 1.18), rng.pick(umbrellaColors));
     }
-
-    // Pier at z = 0 running east into the ocean on piles, with railings and a pavilion.
-    const pierX0 = 878;
-    const pierX1 = 985;
-    const pierY = 1.4;
-    const pierBatch = batches.layer(930, 0, 'planks');
-    pierBatch.addBox((pierX0 + pierX1) / 2, pierY, 0, pierX1 - pierX0, 0.3, 9, 0xa57a4e, { uvScale: 4, topColor: 0xb8895a });
-    physics.addStaticCuboid({ x: (pierX0 + pierX1) / 2, y: pierY, z: 0 }, { x: (pierX1 - pierX0) / 2, y: 0.15, z: 4.5 }, { entity: entities.wood });
-    for (const s of [-1, 1]) {
-      pierBatch.addBox((pierX0 + pierX1) / 2, pierY + 0.7, s * 4.3, pierX1 - pierX0, 1.0, 0.15, 0xd8c8a8);
-      physics.addStaticCuboid({ x: (pierX0 + pierX1) / 2, y: pierY + 0.7, z: s * 4.3 }, { x: (pierX1 - pierX0) / 2, y: 0.5, z: 0.08 }, { entity: entities.wood });
-    }
-    for (let x = pierX0 + 6; x < pierX1; x += 8) {
-      for (const s of [-1, 1]) {
-        const h = pierY - W.seabedDepth;
-        batches.layer(x, 0, 'flat').addBox(x, W.seabedDepth + h / 2, s * 3.5, 0.5, h, 0.5, 0x5a4a3a);
-      }
-    }
-    solidBox(ctx, 'flat', pierX1 - 8, pierY + 0.15, 0, 10, 4, 8, 0x8fe3dc, rng, { topColor: 0xf7a8c4 });
-    batches.layer(pierX1 - 8, 0, 'flat').addGableRoof(pierX1 - 8, pierY + 4.15, 0, 11, 9, 1.6, 0xf7a8c4, false);
-    // Ramp from the boardwalk up onto the pier deck.
-    pierBatch.addBox(880, 0.8, 0, 6, 0.2, 9, 0xa57a4e, { topColor: 0xb8895a });
-    physics.addStaticCuboid({ x: 880, y: 0.75, z: 0 }, { x: 3.2, y: 0.12, z: 4.5 }, { entity: entities.wood, rotation: pitchQuat(-0.2) });
+    buildBeachPier(ctx, rng, W.seabedDepth);
 
     // Crosswalk stripes across Ocean Drive (x = 860) connecting the Villa Plaza to the boardwalk.
     const crossBatch = batches.layer(860, 50, 'flat');
@@ -126,65 +112,25 @@ export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; b
       }
     }
 
-    // Glowing promenade bollards along the Ocean Pier & Vice Beach boardwalk (warm sunset/night glow).
-    for (let px = pierX0 + 8; px <= pierX1 - 14; px += 12) {
-      for (const s of [-1, 1]) {
-        batches.layer(px, 0, 'flat').addBox(px, pierY + 1.35, s * 4.25, 0.14, 0.65, 0.14, 0x2a2f3a);
-        batches.layer(px, 0, 'neon').addBox(px, pierY + 1.75, s * 4.25, 0.24, 0.24, 0.24, 0xffe4a8);
-      }
-    }
+    // Lights down the outer edge of the promenade.
     for (let bz = W.island.z0 + 30; bz <= W.island.z1 - 30; bz += 24) {
       batches.layer(878, bz, 'flat').addBox(877.8, 0.55, bz, 0.18, 0.95, 0.18, 0x303642);
       batches.layer(878, bz, 'neon').addBox(877.8, 1.1, bz, 0.24, 0.22, 0.24, 0xffd796);
     }
 
-    // Tropical flowering planters (palm ferns + magenta bougainvillea) & shaded beach cabanas.
+    // Keep the crosswalk exits open.
     for (let bz = -180; bz <= 220; bz += 32) {
-      const planter = batches.layer(870, bz, 'flat');
-      planter.addBox(869.6, 0.28, bz, 1.6, 0.52, 4.4, 0xeae2d2);
-      planter.addBox(869.6, 0.72, bz, 1.3, 0.52, 3.8, 0x2d7d46);
-      planter.addBox(869.6, 1.02, bz - 1.0, 0.75, 0.34, 0.9, 0xf0488c);
-      planter.addBox(869.6, 1.00, bz + 1.1, 0.7, 0.32, 0.85, 0xff7eb3);
+      if ([14, 50, 86].some((crossing) => Math.abs(crossing - bz) < 4)) continue;
+      addPlanter(batches.layer(870, bz, 'flat'), 869.6, bz);
     }
-    const cabanaCanopies = [0x35e6ff, 0xff7aa8, 0xffd25a, 0x72f2c4];
-    for (let i = 0; i < 6; i++) {
-      const cz = -120 + i * 56;
-      const cx = 890;
-      const cab = batches.layer(cx, cz, 'flat');
-      for (const ox of [-2.1, 2.1]) {
-        for (const oz of [-1.8, 1.8]) {
-          cab.addBox(cx + ox, 1.35, cz + oz, 0.16, 2.7, 0.16, 0xf4efe6);
-        }
-      }
-      cab.addBox(cx, 2.75, cz, 4.7, 0.18, 4.1, cabanaCanopies[i % cabanaCanopies.length]);
-      cab.addBox(cx, 0.14, cz, 4.2, 0.22, 3.6, 0xc79e6e);
-      cab.addBox(cx - 0.9, 0.42, cz, 1.1, 0.32, 2.1, 0xfaf7f0);
-      cab.addBox(cx + 0.9, 0.42, cz, 1.1, 0.32, 2.1, 0xfaf7f0);
-      // Extra beach palms framing each cabana
-      props.add('palm', cx - 3.6, 0.03, cz + 3.2, rng.range(0, 6.28), rng.range(0.95, 1.25));
-    }
+    const cabanaColors = [0x1ba6ae, 0xf67369, 0xf2b23e];
+    const cabanas = [-128, -61, 20, 42, 83, 161];
+    cabanas.forEach((z, i) => {
+      addCabana(batches.layer(890, z, 'flat'), 890, z, cabanaColors[i % cabanaColors.length]);
+      props.add('palm', 886.4, 0, z + 3.2, rng.range(0, 6.28), rng.range(0.95, 1.25));
+    });
 
-    // Scenic offshore sailboats & yachts moored in the Vice Beach bay for ocean horizon depth.
-    const yachts: readonly [number, number, number][] = [
-      [1028, -95, 0.25],
-      [1055, -25, -0.18],
-      [1042, 68, 0.35],
-      [1082, 145, -0.22],
-      [1035, 225, 0.12],
-      [1065, -185, 0.4],
-    ];
-    for (const [yx, yz, trimCol] of yachts) {
-      const yb = batches.layer(yx, yz, 'flat');
-      const stripe = trimCol > 0.2 ? 0x1d6fb8 : trimCol > 0 ? 0xff4fa3 : 0x20b5a8;
-      // Hull + deck + cabin + mast + crisp sail
-      yb.addBox(yx, 0.18, yz, 3.8, 1.1, 11.5, 0xf6f8fc);
-      yb.addBox(yx, 0.55, yz, 3.95, 0.22, 11.0, stripe);
-      yb.addBox(yx, 1.25, yz - 1.2, 2.6, 1.2, 4.8, 0xe8eff5);
-      yb.addBox(yx, 1.35, yz - 1.2, 2.68, 0.45, 3.8, 0x1c3148);
-      yb.addBox(yx, 5.6, yz + 0.5, 0.18, 9.2, 0.18, 0xd8dce3);
-      yb.addBox(yx, 6.2, yz - 1.4, 0.12, 6.8, 3.4, 0xffffff);
-      batches.layer(yx, yz, 'neon').addBox(yx, 10.3, yz + 0.5, 0.24, 0.24, 0.24, 0xffe4a0);
-    }
+    buildSailboats(batches);
   }
 
   function villaPlaza(): void {
@@ -388,9 +334,5 @@ export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; b
         else if (roll < 0.62 && isDowntownCore) props.add('palm', px, W.sidewalkHeight, pz, rng.range(0, 6.28), 0.9);
       }
     }
-  }
-
-  function pitchQuat(angle: number): { x: number; y: number; z: number; w: number } {
-    return { x: 0, y: 0, z: Math.sin(angle / 2), w: Math.cos(angle / 2) };
   }
 }

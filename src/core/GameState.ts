@@ -54,7 +54,7 @@ export interface GameState {
     hotScenes: { position: V3; radius: number }[];
   };
   weapon: { id: string; ammoInMag: number; ammoReserve: number; isReloading: boolean } | null;
-  vehicle: { id: string; speedKmh: number; health: number } | null;
+  vehicle: { id: string; speedKmh: number; direction: 'D' | 'R' | 'N'; health: number } | null;
   objective: string | null;
   prompts: { key: string; text: string }[];
   timeOfDay: number;

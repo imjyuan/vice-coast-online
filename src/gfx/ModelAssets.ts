@@ -2,6 +2,7 @@ import { AnimationClip, Box3, BufferAttribute, BufferGeometry, Color, Group, Mat
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { prepareCarModel } from './CarModel';
 
 export type ModelAssetKey =
   | 'player'
@@ -10,23 +11,15 @@ export type ModelAssetKey =
   | 'player_heroine'
   | 'player_custom_female'
   | 'player_main'
-  | 'anim_f_idle'
-  | 'anim_f_walk'
-  | 'anim_f_run'
-  | 'anim_f_jump'
   | 'lifeguard'
-  | 'palm'
   | 'umbrella'
   | 'beach_hotel'
   | 'beach_villa'
   | 'cafe_set'
   | 'scooter'
-  | 'npc_michelle'
   | 'npc_soldier'
-  | 'npc_bikini_girl'
   | 'npc_swimmer_man'
   | 'npc_police'
-  | 'npc_doctor_f'
   | 'npc_doctor_m'
   | 'npc_office_f'
   | 'npc_street_m'
@@ -66,23 +59,15 @@ const MODEL_PATHS: Record<ModelAssetKey, string> = {
   player_heroine: './models/player_heroine.glb',
   player_custom_female: './models/player_custom_female.glb',
   player_main: './models/player_main.glb',
-  anim_f_idle: './models/anims/f_idle.glb',
-  anim_f_walk: './models/anims/f_walk.glb',
-  anim_f_run: './models/anims/f_run.glb',
-  anim_f_jump: './models/anims/f_jump.glb',
   lifeguard: './models/lifeguard.glb',
-  palm: './models/palm.glb',
   umbrella: './models/umbrella.glb',
   beach_hotel: './models/beach_hotel.glb',
   beach_villa: './models/beach_villa.glb',
   cafe_set: './models/cafe_set.glb',
   scooter: './models/scooter.glb',
-  npc_michelle: './models/npc_michelle.glb',
   npc_soldier: './models/npc_soldier.glb',
-  npc_bikini_girl: './models/npc_bikini_girl.glb',
   npc_swimmer_man: './models/npc_swimmer_man.glb',
   npc_police: './models/npc_police.glb',
-  npc_doctor_f: './models/npc_doctor_f.glb',
   npc_doctor_m: './models/npc_doctor_m.glb',
   npc_office_f: './models/npc_office_f.glb',
   npc_street_m: './models/npc_street_m.glb',
@@ -120,26 +105,50 @@ const loadedModels = new Map<ModelAssetKey, Group>();
 const loadedAnimations = new Map<ModelAssetKey, AnimationClip[]>();
 const mergedCache = new Map<ModelAssetKey, BufferGeometry>();
 
-/** Preloads GLB assets from `public/models/`. Safe in headless/Node environments. */
-export async function preloadModels(): Promise<void> {
+// PedBuilder only consults these rigs if both active heroes are unavailable.
+const reserveModels = new Set<ModelAssetKey>(['player_main', 'player_xbot', 'player_rpm', 'npc_soldier', 'player']);
+const startupModels = (Object.keys(MODEL_PATHS) as ModelAssetKey[]).filter((key) => !reserveModels.has(key));
+
+/** Reports completed model slots, including failed loads handled by procedural fallbacks. */
+export async function preloadModels(onProgress?: (completed: number, total: number) => void): Promise<void> {
   if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
   const loader = new GLTFLoader();
   const draco = new DRACOLoader();
   draco.setDecoderPath('./draco/');
   loader.setDRACOLoader(draco);
-  await Promise.allSettled(
-    (Object.entries(MODEL_PATHS) as [ModelAssetKey, string][]).map(async ([key, url]) => {
-      try {
-        const gltf = await loader.loadAsync(url);
-        gltf.scene.updateMatrixWorld(true);
-        loadedModels.set(key, gltf.scene);
-        if (gltf.animations?.length) loadedAnimations.set(key, gltf.animations);
-      } catch (err) {
-        console.warn(`[ModelAssets] failed to load ${url}:`, err);
+  const load = async (key: ModelAssetKey): Promise<boolean> => {
+    if (loadedModels.has(key)) return true;
+    try {
+      const gltf = await loader.loadAsync(MODEL_PATHS[key]);
+      gltf.scene.updateMatrixWorld(true);
+      const model = key.startsWith('car_') && !gltf.animations.length ? await prepareCarModel(gltf.scene) : gltf.scene;
+      loadedModels.set(key, model);
+      if (gltf.animations.length) loadedAnimations.set(key, gltf.animations);
+      return true;
+    } catch (err) {
+      console.warn(`[ModelAssets] failed to load ${MODEL_PATHS[key]}:`, err);
+      return false;
+    }
+  };
+
+  let completed = 0;
+  onProgress?.(0, startupModels.length);
+  try {
+    // The original heroine is also the shared animation library for peds, drivers and online players.
+    const sharedHero = load('player_heroine');
+    await Promise.all(startupModels.map(async (key) => {
+      const success = await (key === 'player_heroine' ? sharedHero : load(key));
+      if (key === 'player_custom_female' && !success && !(await sharedHero)) {
+        if (!(await load('player_main')) && !(await load('player_xbot'))) {
+          if (await load('player_rpm')) await load('npc_soldier');
+          else await load('player');
+        }
       }
-    }),
-  );
-  draco.dispose();
+      onProgress?.(++completed, startupModels.length);
+    }));
+  } finally {
+    draco.dispose();
+  }
 }
 
 export function getLoadedModel(key: ModelAssetKey): Group | null {

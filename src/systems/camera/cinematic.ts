@@ -27,7 +27,7 @@ interface Orbit {
  * method switches the camera to `cinematic` mode; `stop()` restores the previous mode.
  */
 export class CinematicController {
-  private active: MoveTo | Orbit | null = null;
+  private active: MoveTo | Orbit | { kind: 'coast'; time: number; still: boolean } | null = null;
   fov = 55;
 
   constructor(private readonly camera: CameraSystem) {}
@@ -60,6 +60,13 @@ export class CinematicController {
     this.active = { kind: 'orbit', center: new Vector3(center.x, center.y, center.z), radius, height, speed, angle: startAngle };
   }
 
+  /** A bounded dolly move keeps the beach and pier in view even if the menu idles. */
+  coast(still: boolean): void {
+    this.camera.setMode('cinematic');
+    this.fov = 51;
+    this.active = { kind: 'coast', time: 0, still };
+  }
+
   /** Ends the cinematic and returns to the previous camera mode. */
   stop(): void {
     if (this.active && this.active.kind === 'moveTo') this.active.resolve();
@@ -79,7 +86,13 @@ export class CinematicController {
       outLook.copy(this.camera.lookAt);
       return;
     }
-    if (a.kind === 'moveTo') {
+    if (a.kind === 'coast') {
+      if (!a.still) a.time += dt;
+      const drift = Math.sin(a.time * .075);
+      const portrait = this.camera.three.aspect < .85;
+      outPos.set(931 + drift * 5, 9.8 + drift, 72 - drift * 8);
+      outLook.set(portrait ? 961 : 922, portrait ? 4 : 7, -14);
+    } else if (a.kind === 'moveTo') {
       a.elapsed += dt;
       const t = a.duration <= 0 ? 1 : Math.min(1, a.elapsed / a.duration);
       const s = t * t * (3 - 2 * t);

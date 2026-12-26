@@ -1,5 +1,5 @@
 import { Config } from '../../core/Config';
-import type { Game } from '../../core/Game';
+import type { Game, GraphicsQuality } from '../../core/Game';
 import { UiConfig } from './config';
 
 /**
@@ -13,6 +13,7 @@ export interface Settings {
   musicVolume: number;
   aimAssist: boolean;
   shadows: boolean;
+  quality: GraphicsQuality;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -22,6 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
   musicVolume: 0.8,
   aimAssist: true,
   shadows: Config.render.shadows,
+  quality: 'high',
 };
 
 export function loadSettings(): Settings {
@@ -35,6 +37,7 @@ export function loadSettings(): Settings {
       sfxVolume: num(parsed.sfxVolume, DEFAULT_SETTINGS.sfxVolume),
       musicVolume: num(parsed.musicVolume, DEFAULT_SETTINGS.musicVolume),
       aimAssist: typeof parsed.aimAssist === 'boolean' ? parsed.aimAssist : DEFAULT_SETTINGS.aimAssist,
+      quality: parsed.quality === 'balanced' || parsed.quality === 'performance' ? parsed.quality : DEFAULT_SETTINGS.quality,
       shadows: typeof parsed.shadows === 'boolean' ? parsed.shadows : DEFAULT_SETTINGS.shadows,
     };
   } catch {
@@ -57,6 +60,7 @@ export function applySettings(game: Game, s: Settings): void {
   game.audio.setBusVolume('master', s.masterVolume);
   game.audio.setBusVolume('sfx', s.sfxVolume);
   game.audio.setBusVolume('music', s.musicVolume);
+  game.setQuality(s.quality);
   if (game.renderer.shadowMap.enabled !== s.shadows) {
     game.renderer.shadowMap.enabled = s.shadows;
     // Three caches per-material programs; forcing a recompile makes the toggle take effect.

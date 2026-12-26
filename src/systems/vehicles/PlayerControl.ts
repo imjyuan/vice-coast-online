@@ -29,7 +29,7 @@ export class PlayerControl {
   private pending: PendingEnter | null = null;
   private readonly prompt = { key: 'F', text: '' };
   private promptShown = false;
-  private readonly stateInfo = { id: 'sedan', speedKmh: 0, health: 0 };
+  private readonly stateInfo = { id: 'sedan', speedKmh: 0, direction: 'N' as 'D' | 'N' | 'R', health: 0 };
   private readonly door = new Vector3();
 
   constructor(
@@ -68,10 +68,6 @@ export class PlayerControl {
       c.brake = !blocked && input.isDown('KeyS') ? 1 : 0;
       c.steer = blocked ? 0 : (input.isDown('KeyD') ? 1 : 0) - (input.isDown('KeyA') ? 1 : 0);
       c.handbrake = !blocked && input.isDown('Space');
-      if (!blocked && input.wasPressed('KeyH')) this.honk(v);
-      if (!blocked && input.wasPressed('KeyL')) v.lightsOverride = !v.state.lightsOn;
-      // KeyC (camera distance cycle) is intentionally a no-op: the camera exposes no distance API yet.
-      if (!blocked && input.wasPressed('KeyF')) this.exitCurrent();
       return;
     }
 
@@ -99,7 +95,6 @@ export class PlayerControl {
     }
     const carjack = target.driver !== null || target.driverEntity !== null;
     this.setPrompt(`${carjack ? '拉下车主抢车' : '上车'} ${target.archetype.name}`);
-    if (input.wasPressed('KeyF')) this.beginEnter(target, carjack);
   }
 
   private tickPending(dt: number): void {
@@ -271,13 +266,25 @@ export class PlayerControl {
     this.game.events.emit('vehicle:horn', { vehicle: v });
   }
 
-  /** Per render frame: HUD read model. */
+  /** Edge-triggered actions run once per render frame. At >60 Hz there may be no
+   * physics tick for an F press, and at <60 Hz several ticks can see the same press. */
   update(): void {
+    const input = this.game.input;
+    if (!this.pending && this.canInteract) {
+      if (this.vehicle) {
+        if (input.wasPressed('KeyH')) this.honk(this.vehicle);
+        if (input.wasPressed('KeyL')) this.vehicle.lightsOverride = !this.vehicle.state.lightsOn;
+        if (input.wasPressed('KeyF')) this.exitCurrent();
+      } else if (input.wasPressed('KeyF')) {
+        this.enterNearest();
+      }
+    }
     const v = this.vehicle;
     const s = this.game.state;
     if (v) {
       this.stateInfo.id = v.archetypeId;
       this.stateInfo.speedKmh = Math.round(v.state.speedMs * 3.6);
+      this.stateInfo.direction = v.state.forwardSpeed < -0.25 ? 'R' : v.state.forwardSpeed > 0.25 ? 'D' : 'N';
       this.stateInfo.health = Math.max(0, Math.round(v.state.health));
       s.vehicle = this.stateInfo;
     } else if (s.vehicle === this.stateInfo) {

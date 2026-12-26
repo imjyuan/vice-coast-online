@@ -3,6 +3,7 @@ import { Config } from '../../core/Config';
 import type { Random } from '../../core/Random';
 import type { DistrictDef } from '../../data/districts';
 import { addBuilding, type BuildContext, type BuildingRecord, type Facing, type Lot } from '../../gfx/BuildingBuilder';
+import { buildCoastalHotel, isOceanfront } from '../../gfx/CoastalHotel';
 import { cloneModelScene, type ModelAssetKey } from '../../gfx/ModelAssets';
 import type { CityMaterials } from '../../gfx/Materials';
 import type { Physics } from '../../physics/Physics';
@@ -147,29 +148,36 @@ export function fillBlocks(opts: BlocksOptions): { buildings: number; records: B
       emptyLot(lot);
       return;
     }
-    const keys: ModelAssetKey[] = ['bldg_a', 'bldg_b', 'bldg_c', 'bldg_d'];
-    const glb = parent ? cloneModelScene(rng.pick(keys)) : null;
-    if (glb && parent) {
+    if (lot.district.style === 'artDeco') {
+      // Keep the original two lot draws and collider, including when a GLB fails to load.
+      // Art direction must not reshuffle the parking spaces or change the playable streets.
+      const key = rng.pick<ModelAssetKey>(['bldg_a', 'bldg_b', 'bldg_c', 'bldg_d']);
+      const floors = rng.int(lot.district.floors[0], lot.district.floors[1]);
       const lw = lot.x1 - lot.x0 - 2;
       const ld = lot.z1 - lot.z0 - 2;
       const cx = (lot.x0 + lot.x1) / 2;
       const cz = (lot.z0 + lot.z1) / 2;
-      const box = new Box3().setFromObject(glb);
-      const size = new Vector3();
-      const center = new Vector3();
-      box.getSize(size);
-      box.getCenter(center);
-      const floors = rng.int(lot.district.floors[0], lot.district.floors[1]);
       const targetH = floors * Config.world.floorHeight;
-      const sx = size.x > 0.1 ? lw / size.x : 1;
-      const sz = size.z > 0.1 ? ld / size.z : 1;
-      const sy = size.y > 0.1 ? targetH / size.y : 1;
-      glb.scale.set(sx, sy, sz);
-      glb.position.set(cx - center.x * sx, LOT_Y - box.min.y * sy, cz - center.z * sz);
-      glb.updateMatrixWorld(true);
-      parent.add(glb);
+      const record: BuildingRecord = { x: cx, z: cz, w: lw, d: ld, h: targetH, style: lot.district.style, facing: lot.facing };
+      // Reserve small prefabs for lower streets. Use floor-scaled hotels along Ocean Drive
+      // and on tall lots to avoid stretching a two-storey shop to ten storeys.
+      const glb = parent && floors < 7 && !isOceanfront(record) ? cloneModelScene(key) : null;
+      if (glb && parent) {
+        const box = new Box3().setFromObject(glb);
+        const size = box.getSize(new Vector3());
+        const center = box.getCenter(new Vector3());
+        const sx = size.x > 0.1 ? lw / size.x : 1;
+        const sz = size.z > 0.1 ? ld / size.z : 1;
+        const sy = size.y > 0.1 ? targetH / size.y : 1;
+        glb.scale.set(sx, sy, sz);
+        glb.position.set(cx - center.x * sx, LOT_Y - box.min.y * sy, cz - center.z * sz);
+        glb.updateMatrixWorld(true);
+        parent.add(glb);
+      } else {
+        buildCoastalHotel(ctx, record);
+      }
       physics.addStaticCuboid({ x: cx, y: LOT_Y + targetH / 2, z: cz }, { x: lw / 2, y: targetH / 2, z: ld / 2 }, { entity: entities.building });
-      records.push({ x: cx, z: cz, w: lw, d: ld, h: targetH, style: lot.district.style, facing: lot.facing });
+      records.push(record);
       return;
     }
     const rec = addBuilding(ctx, lot, lot.district.style, rng);

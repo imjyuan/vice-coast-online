@@ -84,7 +84,6 @@ export class UiSystem implements GameSystem, IUiPeer {
       openMap: () => this.openMap(),
       quitToTitle: () => this.quitToTitle(),
       notify: (text, kind) => this.notify(text, kind),
-      relockPointer: () => this.lockPointer(),
     });
     this.title = new TitleScreen(game, {
       newGame: () => {
@@ -102,7 +101,7 @@ export class UiSystem implements GameSystem, IUiPeer {
         this.leaveTitle('ui:continue');
       },
       onlineMode: () => {
-        this.leaveTitle('ui:newGame');
+        this.leaveTitle('ui:online');
         const mp = game.systems.get('multiplayer') as unknown as { openLobby?: () => void } | undefined;
         mp?.openLobby?.();
       },
@@ -243,7 +242,7 @@ export class UiSystem implements GameSystem, IUiPeer {
     this.title.show();
   }
 
-  private leaveTitle(event: 'ui:newGame' | 'ui:continue'): void {
+  private leaveTitle(event: 'ui:newGame' | 'ui:continue' | 'ui:online'): void {
     const game = this.game;
     this.sessionStarted = true;
     this.title.hide();
@@ -257,7 +256,7 @@ export class UiSystem implements GameSystem, IUiPeer {
     game.input.popBlocker('title');
     game.audio.play('ui.title.stinger');
     game.events.emit(event, {});
-    this.lockPointer();
+    if (event !== 'ui:online') this.lockPointer();
   }
 
   /** Only called from click/Enter handlers: the browser needs a user gesture to grant pointer lock. */

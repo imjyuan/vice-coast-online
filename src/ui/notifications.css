@@ -1,6 +1,6 @@
 .notifications {
   position: absolute;
-  top: var(--hud-margin);
+  top: calc(var(--hud-margin) + 28px);
   left: var(--hud-margin);
   display: flex;
   flex-direction: column;

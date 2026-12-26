@@ -70,12 +70,6 @@ export const UiConfig = {
   pause: {
     statsRefreshSeconds: 0.5,
   },
-  title: {
-    orbitCenter: { x: 700, y: 0, z: 0 },
-    orbitRadius: 260,
-    orbitHeight: 70,
-    orbitSpeed: 0.04,
-  },
   settings: {
     storageKey: 'leonida.settings',
     sensitivityMin: 0.0008,

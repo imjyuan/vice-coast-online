@@ -6,8 +6,14 @@
     <title>罪恶海岸 Online · Vice Coast Online</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/src/ui/styles.css" />
+    <link rel="stylesheet" href="/src/ui/loading.css" />
   </head>
   <body>
+    <div id="loading" role="status">
+      <strong>VICE COAST ONLINE</strong>
+      <progress aria-label="游戏资源加载进度"></progress>
+      <span>正在启动游戏</span>
+    </div>
     <canvas id="game"></canvas>
     <div id="ui"></div>
     <div id="fade"></div>

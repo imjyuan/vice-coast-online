@@ -1,0 +1,35 @@
+#loading {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  background: radial-gradient(ellipse at 70% 115%,#813c56,transparent 68%), linear-gradient(165deg,#07152b,#1e2544);
+  color: #fff4e8;
+  font: 500 14px "Microsoft YaHei", sans-serif;
+  letter-spacing: .08em;
+}
+#loading strong {
+  font: italic 900 clamp(26px,6vw,56px)/1 Impact, sans-serif;
+  letter-spacing: .06em;
+}
+#loading progress {
+  appearance: none;
+  width: min(360px,78vw);
+  height: 4px;
+  border: none;
+  background: #ffffff29;
+  accent-color: #78f9e5;
+}
+#loading progress::-webkit-progress-bar { background: #ffffff18 }
+#loading progress::-webkit-progress-value { background: linear-gradient(90deg,#ff7e77,#ffda97,#78f9e5) }
+#loading button {
+  cursor: pointer;
+  padding: 10px 24px;
+  border: 0;
+  color: #142347;
+  background: #78f9e5;
+}

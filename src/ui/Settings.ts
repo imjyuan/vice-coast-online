@@ -26,9 +26,34 @@ export class SettingsPanel {
       this.slider('音效音量', 'sfxVolume', 0, 1, percent),
       this.slider('音乐音量', 'musicVolume', 0, 1, percent),
       this.toggle('辅助瞄准', 'aimAssist'),
+      this.qualityPicker(),
       this.toggle('实时阴影', 'shadows'),
       el('div', 'settings-note', '设置将立即生效并自动保存。'),
     );
+  }
+
+  private qualityPicker(): HTMLElement {
+    const row = el('div', 'settings-row');
+    const choices = el('div', 'settings-quality');
+    const render = () => {
+      for (const item of choices.querySelectorAll('button')) {
+        item.setAttribute('aria-pressed', String(item.value === this.data.quality));
+      }
+    };
+    for (const [id, label] of [['performance', '流畅'], ['balanced', '均衡'], ['high', '高清']] as const) {
+      const button = el('button', undefined, label);
+      button.value = id;
+      button.addEventListener('click', () => {
+        this.data.quality = id;
+        this.commit();
+        render();
+        button.blur();
+      });
+      choices.append(button);
+    }
+    render();
+    row.append(el('span', undefined, '画面质量'), choices);
+    return row;
   }
 
   private commit(): void {

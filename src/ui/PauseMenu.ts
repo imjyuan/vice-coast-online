@@ -14,8 +14,6 @@ export interface PauseActions {
   openMap(): void;
   quitToTitle(): void;
   notify(text: string, kind: 'info' | 'warning'): void;
-  /** Re-grab the mouse; only valid from a click/Enter handler (user gesture). */
-  relockPointer(): void;
 }
 
 type Panel = 'stats' | 'settings' | 'controls' | null;
@@ -46,12 +44,11 @@ export class PauseMenu implements UiComponent {
     this.el = el('div', 'pause');
     this.el.hidden = true;
     const left = el('div', 'pause-left');
-    left.append(el('h1', 'menu-heading', '莱昂尼达'), el('div', 'menu-subheading', '游戏已暂停'));
+    left.append(el('h1', 'menu-heading', '罪恶海岸'), el('div', 'menu-subheading', '游戏已暂停'));
     const buttons = el('div', 'pause-buttons');
     const items: HTMLButtonElement[] = [
       this.button(buttons, '继续游戏', () => {
         actions.resume();
-        actions.relockPointer();
       }),
       this.button(buttons, '城市地图', () => actions.openMap()),
       this.button(buttons, '玩家数据', () => this.showPanel('stats')),
@@ -62,7 +59,6 @@ export class PauseMenu implements UiComponent {
       this.button(buttons, '放弃任务', () => {
         game.missions?.abort();
         actions.resume();
-        actions.relockPointer();
       }),
       this.button(buttons, '返回主菜单', () => actions.quitToTitle()),
     ];

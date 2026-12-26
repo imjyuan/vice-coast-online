@@ -17,7 +17,9 @@ import { GeometryBatch } from '../gfx/GeometryBatch';
 import { getMergedPropGeometry } from '../gfx/ModelAssets';
 import type { CityMaterials } from '../gfx/Materials';
 import { Groups, type Physics } from '../physics/Physics';
+import { buildCoconutPalm } from './city/BeachPlants';
 import type { StaticEntities, StaticEntity } from './city/StaticEntities';
+import { createStreetLighting, LAMP } from './city/StreetLighting';
 
 export type PropKind =
   | 'lampPost'
@@ -65,6 +67,7 @@ export class Props {
   private readonly defs = new Map<PropKind, PropDef>();
   private readonly instances = new Map<PropKind, Instance[]>();
   private readonly meshes = new Map<PropKind, InstancedMesh>();
+  private lighting: ReturnType<typeof createStreetLighting> = null;
   /** nodeId -> signal lamp instance indices with their axis. */
   private readonly signals = new Map<number, { index: number; axis: 'ns' | 'ew' }[]>();
   private readonly tmpMatrix = new Matrix4();
@@ -95,7 +98,7 @@ export class Props {
     const lamp = new GeometryBatch();
     lamp.addGeometry(new CylinderGeometry(0.08, 0.12, 7, 6), new Matrix4().makeTranslation(0, 3.5, 0), 0x3a3f46);
     lamp.addBox(0.9, 6.9, 0, 1.8, 0.1, 0.1, 0x3a3f46);
-    lamp.addBox(1.7, 6.8, 0, 0.7, 0.18, 0.35, 0x2a2e33);
+    lamp.addBox(LAMP.arm, LAMP.bulbY + 0.08, 0, 0.7, 0.18, 0.35, 0x2a2e33);
     this.define('lampPost', { geometry: lamp.build(), material: flat, collider: { hx: 0.14, hy: 3.5, hz: 0.14, cy: 3.5 }, entity: E.metalProp, castShadow: true });
     this.define('lampGlow', { geometry: new BoxGeometry(0.6, 0.08, 0.3), material: this.materials.lampGlow, entity: E.metalProp, castShadow: false });
 
@@ -109,26 +112,7 @@ export class Props {
     this.define('trafficPole', { geometry: tl.build(), material: flat, collider: { hx: 0.12, hy: 2.6, hz: 0.12, cy: 2.6 }, entity: E.metalProp, castShadow: true });
     this.define('signalLamp', { geometry: new BoxGeometry(0.22, 0.22, 0.06), material: this.materials.signal, entity: E.metalProp, castShadow: false });
 
-    const palmGeo = getMergedPropGeometry('palm');
-    if (palmGeo) {
-      this.define('palm', { geometry: palmGeo, material: flat, collider: { hx: 0.28, hy: 3.6, hz: 0.28, cy: 3.6 }, entity: E.wood, castShadow: true });
-    } else {
-      // Palm: tapered trunk with a slight lean and six fronds.
-      const palm = new GeometryBatch();
-      palm.addGeometry(new CylinderGeometry(0.16, 0.3, 7.5, 6), new Matrix4().makeTranslation(0, 3.75, 0), 0x8a6a45);
-      const frond = new BoxGeometry(3.0, 0.08, 0.7);
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * Math.PI * 2 + rng.range(-0.2, 0.2);
-        const m = new Matrix4().compose(
-          new Vector3(Math.cos(a) * 1.3, 7.4 - 0.25 * (i % 2), Math.sin(a) * 1.3),
-          new Quaternion().setFromAxisAngle(UP, -a).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -0.45 - 0.15 * (i % 3))),
-          new Vector3(1, 1, 1),
-        );
-        palm.addGeometry(frond, m, i % 2 ? 0x3f8f3a : 0x4fa845);
-      }
-      palm.addGeometry(new CylinderGeometry(0.25, 0.25, 0.5, 6), new Matrix4().makeTranslation(0, 7.35, 0), 0x5a4a2a);
-      this.define('palm', { geometry: palm.build(), material: flat, collider: { hx: 0.28, hy: 3.6, hz: 0.28, cy: 3.6 }, entity: E.wood, castShadow: true });
-    }
+    this.define('palm', { geometry: buildCoconutPalm(), material: flat, collider: { hx: 0.28, hy: 3.6, hz: 0.28, cy: 3.6 }, entity: E.wood, castShadow: true });
 
     const bench = new GeometryBatch();
     bench.addBox(0, 0.45, 0, 1.8, 0.08, 0.5, 0x7a5a3a);
@@ -236,7 +220,7 @@ export class Props {
   /** Lamp post whose arm points along `rotY` (toward the road); adds the glow head too. */
   addLamp(x: number, y: number, z: number, rotY: number): void {
     this.add('lampPost', x, y, z, rotY);
-    this.add('lampGlow', x + Math.cos(rotY) * 1.7, y + 6.72, z - Math.sin(rotY) * 1.7, rotY);
+    this.add('lampGlow', x + Math.cos(rotY) * LAMP.arm, y + LAMP.bulbY, z - Math.sin(rotY) * LAMP.arm, rotY);
   }
 
   /** Traffic light for one approach at a node; the mast arm extends along `rotY` toward the road. */
@@ -300,10 +284,31 @@ export class Props {
       this.meshes.set(kind, mesh);
       out.push(mesh);
     }
+    this.lighting = createStreetLighting(this.instances.get('lampPost') ?? []);
+    if (this.lighting) {
+      parent.add(this.lighting);
+      out.push(this.lighting);
+    }
     return out;
   }
 
+  setNight(night01: number): void {
+    if (!this.lighting) return;
+    this.lighting.visible = night01 > 0.001;
+    this.lighting.material.uniforms.night.value = night01;
+  }
+
+  disposeLighting(): void {
+    if (!this.lighting) return;
+    this.lighting.removeFromParent();
+    this.lighting.geometry.dispose();
+    this.lighting.material.dispose();
+    this.lighting.dispose();
+    this.lighting = null;
+  }
+
   dispose(): void {
+    this.disposeLighting();
     for (const mesh of this.meshes.values()) {
       mesh.parent?.remove(mesh);
       mesh.dispose();

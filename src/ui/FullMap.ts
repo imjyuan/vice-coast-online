@@ -51,7 +51,7 @@ export class FullMap implements UiComponent {
     this.el.hidden = true;
     this.canvas = el('canvas');
     const side = el('div', 'fullmap-side');
-    side.append(el('div', 'fullmap-title', '罪恶都市'), el('div', 'fullmap-sub', '海滩与滨海城区'));
+    side.append(el('div', 'fullmap-title', '罪恶海岸'), el('div', 'fullmap-sub', '海滩与滨海城区'));
     this.legend = el('div', 'fullmap-legend');
     side.appendChild(this.legend);
     const hints = el('div', 'fullmap-hints');

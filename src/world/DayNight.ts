@@ -1,5 +1,5 @@
 import { Color, DirectionalLight, Fog, HemisphereLight, MathUtils, Vector3 } from 'three';
-import { Sky } from 'three/addons/objects/Sky.js';
+import { CoastalSky, makeWeatherTexture } from './CoastalSky';
 import { Config } from '../core/Config';
 import type { Game } from '../core/Game';
 
@@ -11,10 +11,10 @@ interface ColorKey {
 }
 
 const HORIZON_KEYS: ColorKey[] = [
-  { e: -0.35, c: [0.02, 0.025, 0.07] },
+  { e: -0.35, c: [0.035, 0.064, 0.145] },
   { e: -0.12, c: [0.11, 0.06, 0.19] },
   { e: -0.03, c: [0.54, 0.22, 0.44] },
-  { e: 0.04, c: [1.0, 0.52, 0.30] },
+  { e: 0.04, c: [1.38, 0.47, 0.22] },
   { e: 0.14, c: [1.0, 0.74, 0.50] },
   { e: 0.35, c: [0.80, 0.88, 0.95] },
   { e: 0.7, c: [0.58, 0.80, 0.98] },
@@ -48,7 +48,8 @@ function sampleKeys(keys: ColorKey[], e: number, out: Color): Color {
 export class DayNight {
   readonly sun: DirectionalLight;
   readonly hemi: HemisphereLight;
-  readonly sky: Sky;
+  readonly weather = makeWeatherTexture();
+  readonly sky: CoastalSky;
   readonly fog: Fog;
   readonly sunDirection = new Vector3(0, 1, 0);
   /** Sine of the sun elevation (negative below the horizon). */
@@ -77,9 +78,7 @@ export class DayNight {
     this.hemi = new HemisphereLight(0xbfd8ff, 0x4a4030, DN.hemiIntensityDay);
     game.scene.add(this.hemi);
 
-    this.sky = new Sky();
-    this.sky.scale.setScalar(20000);
-    this.sky.name = 'sky';
+    this.sky = new CoastalSky(this.weather);
     game.scene.add(this.sky);
 
     this.fog = new Fog(0xffffff, DN.fogNear, DN.fogFar);
@@ -133,21 +132,17 @@ export class DayNight {
     this.sun.position.copy(target).addScaledVector(this.sunDirection, 160);
 
     // Sky dome and fog.
-    const u = this.sky.material.uniforms;
-    (u.sunPosition.value as Vector3).copy(this.sunDirection);
-    const duskness = 1 - MathUtils.smoothstep(e, 0.0, 0.3);
-    u.turbidity.value = isDay ? 2.2 + 2.5 * duskness : 1.5;
-    u.rayleigh.value = isDay ? 1.0 + 1.4 * duskness : 0.3;
-    u.mieCoefficient.value = isDay ? 0.002 + 0.004 * duskness : 0.001;
-    u.mieDirectionalG.value = isDay ? 0.72 + 0.08 * duskness : 0.65;
-
     sampleKeys(HORIZON_KEYS, e, this.horizonColor);
+    this.sky.setWeather(this.horizonColor, this.sunDirection, e, this.game.time.realElapsed);
     this.fog.color.copy(this.horizonColor);
     this.fog.near = DN.fogNear;
-    this.fog.far = DN.fogFar * (isDay ? 1 : 0.75);
+    this.fog.far = DN.fogFar * (0.54 + 0.22 * MathUtils.smoothstep(e, -0.18, 0.18));
 
     // Hemisphere: sky tint above, warm ground bounce below; deep blue at night.
     const dayAmount = MathUtils.smoothstep(e, -0.12, 0.2);
+    // The studio environment supplies highlights on paint and glass. Dim it along
+    // with the sky, keeping a little fill on street-level characters after dark.
+    this.game.scene.environmentIntensity = MathUtils.lerp(0.082, 0.32, dayAmount);
     this.hemi.intensity = MathUtils.lerp(DN.hemiIntensityNight, DN.hemiIntensityDay, dayAmount);
     this.tmpColor.setRGB(0.3, 0.38, 0.65).lerp(this.horizonColor, 0.3 + 0.35 * dayAmount);
     this.hemi.color.copy(this.tmpColor);
@@ -156,6 +151,7 @@ export class DayNight {
 
   dispose(): void {
     this.game.scene.remove(this.sun, this.sun.target, this.hemi, this.sky);
+    this.weather.dispose();
     this.sky.material.dispose();
     this.sky.geometry.dispose();
     this.sun.dispose();

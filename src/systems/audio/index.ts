@@ -60,7 +60,7 @@ export class AudioSystem implements GameSystem, AudioApi {
     for (const type of ['keydown', 'mousedown', 'pointerdown'] as const) {
       window.addEventListener(type, this.onGesture, { passive: true });
     }
-    this.offs.push(this.game.events.on('ui:newGame', this.onGesture), this.game.events.on('ui:continue', this.onGesture));
+    this.offs.push(this.game.events.on('ui:newGame', this.onGesture), this.game.events.on('ui:online', this.onGesture), this.game.events.on('ui:continue', this.onGesture));
     this.cues.attach();
   }
 

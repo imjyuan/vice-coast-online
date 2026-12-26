@@ -61,7 +61,8 @@ body {
   z-index: var(--z-hud);
 }
 
-#ui > * {
+/* Allow non-interactive HUD layers to opt out with their own class selectors. */
+:where(#ui) > * {
   pointer-events: auto;
 }
 

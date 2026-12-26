@@ -46,6 +46,18 @@ export class MapLayer {
       this.fillRect(ctx, d.rect);
     }
 
+    // The beach, boardwalk and pier double as orientation marks near the spawn point.
+    ctx.fillStyle = '#eed6a3';
+    this.fillRect(ctx, { x0: 878, x1: 940, z0: -420, z1: 420 });
+    ctx.fillStyle = '#b98864';
+    this.fillRect(ctx, { x0: 870, x1: 878, z0: -410, z1: 410 });
+    this.fillRect(ctx, { x0: 878, x1: 985, z0: -4.5, z1: 4.5 });
+    this.fillRect(ctx, { x0: 951, x1: 971, z0: -20, z1: -4.5 });
+    ctx.fillStyle = '#ef674d';
+    ctx.beginPath();
+    ctx.arc(this.toLayer(961), this.toLayer(-12), 6 * s, 0, Math.PI * 2);
+    ctx.fill();
+
     // Roads: outline pass then fill pass so intersections merge cleanly.
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';

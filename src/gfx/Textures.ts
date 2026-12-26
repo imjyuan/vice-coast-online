@@ -163,10 +163,23 @@ export function roadTexture(kind: RoadKind | 'asphalt'): Texture {
 
 export function sandTexture(): Texture {
   const rng = Random.fromString('sand');
-  const { canvas, ctx } = makeCanvas(256, 256);
-  ctx.fillStyle = '#e6d3a3';
-  ctx.fillRect(0, 0, 256, 256);
-  noise(ctx, 256, 256, rng, 0.08, 3);
+  const size = 512;
+  const { canvas, ctx } = makeCanvas(size, size);
+  const image = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    const v = y * Math.PI * 2 / size;
+    for (let x = 0; x < size; x++) {
+      const u = x * Math.PI * 2 / size;
+      const dune = Math.sin(16 * u + 2 * Math.sin(2 * v) + Math.sin(5 * v + u));
+      const grain = rng.range(-9,9) + 2.2 * dune + (rng.chance(.013) ? -24 : 0);
+      const i = (y * size + x) * 4;
+      image.data[i] = 225 + grain;
+      image.data[i + 1] = 203 + grain;
+      image.data[i + 2] = 161 + grain;
+      image.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
   return toTexture(canvas);
 }
 

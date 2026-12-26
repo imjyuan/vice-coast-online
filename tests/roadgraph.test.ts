@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { Config } from '../src/core/Config';
 import { Random } from '../src/core/Random';
 import { LANDMARKS } from '../src/data/landmarks';
 import { buildRoadGraph } from '../src/world/RoadGraphBuilder';
-import { ROAD_LINES, type RoadLineDef } from '../src/world/roadNetwork';
+import { roadHalfWidth, ROAD_LINES, type RoadLineDef } from '../src/world/roadNetwork';
 
 describe('RoadGraph builder on a small grid', () => {
   const lines: RoadLineDef[] = [
@@ -94,11 +95,24 @@ describe('Vice City road network', () => {
     expect(island?.position.y).toBe(0);
   });
 
-  it('places every landmark door within 15 m of a node', () => {
+  it('keeps each landmark off both sidewalks and its entrance near the actual curb corner', () => {
+    const sw = Config.world.sidewalkWidth;
     for (const l of LANDMARKS) {
-      const node = graph.nearestNode(l.door);
-      const d = Math.hypot(node.position.x - l.door.x, node.position.z - l.door.z);
-      expect(d, l.id).toBeLessThanOrEqual(15);
+      const node = graph.nearestNode(l.door).position;
+      const ns = ROAD_LINES.find((line) => line.axis === 'z' && line.at === node.x)!;
+      const ew = ROAD_LINES.find((line) => line.axis === 'x' && line.at === node.z)!;
+      const hx = roadHalfWidth(ns.kind), hz = roadHalfWidth(ew.kind);
+      expect(Math.abs(l.position.x - node.x) - l.footprint.w / 2, l.id).toBeCloseTo(hx + sw);
+      expect(Math.abs(l.position.z - node.z) - l.footprint.d / 2, l.id).toBeCloseTo(hz + sw);
+      // Check setback from the curb, not from the centre of a four-lane avenue.
+      const x = Math.abs(l.door.x - node.x) - hx;
+      const z = Math.abs(l.door.z - node.z) - hz;
+      expect(Math.min(x, z), l.id).toBeGreaterThan(0);
+      expect(Math.min(x, z), l.id).toBeLessThan(sw);
+      expect(Math.hypot(x, z), l.id).toBeLessThanOrEqual(6.5);
+      if (ns.kind === 'street' && ew.kind === 'street') {
+        expect(Math.hypot(x + hx, z + hz), l.id).toBeLessThanOrEqual(15);
+      }
     }
   });
 

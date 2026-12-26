@@ -15,6 +15,9 @@ const STAR_SLOTS = 6;
  */
 export class HUD implements UiComponent {
   readonly el: HTMLElement;
+  private readonly speedometer = el('div', 'hud-speed');
+  private readonly speed = el('strong');
+  private readonly direction = el('span');
   private readonly cashEl: HTMLElement;
   private readonly deltaEl: HTMLElement;
   private readonly chipsEl: HTMLElement;
@@ -62,6 +65,9 @@ export class HUD implements UiComponent {
 
   constructor(private readonly game: Game) {
     this.el = el('div', 'hud');
+    this.speedometer.hidden = true;
+    this.speedometer.append(this.direction, this.speed, el('small', undefined, 'km/h'));
+    this.el.append(this.speedometer);
     const cashRow = el('div', 'hud-cash-row');
     this.cashEl = el('div', 'hud-cash', '$0');
     this.deltaEl = el('div', 'hud-cash-delta');
@@ -146,6 +152,11 @@ export class HUD implements UiComponent {
   }
 
   update(state: GameState, realDt: number): void {
+    setVisible(this.speedometer, !!state.vehicle);
+    if (state.vehicle) {
+      setText(this.speed, String(state.vehicle.speedKmh));
+      setText(this.direction, state.vehicle.direction);
+    }
     this.updateCash(state, realDt);
     this.updateStars(state, realDt);
     this.updateWeapon(state);

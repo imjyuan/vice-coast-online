@@ -1,7 +1,7 @@
 import {
   ACESFilmicToneMapping,
   Group,
-  PCFSoftShadowMap,
+  PCFShadowMap,
   PerspectiveCamera,
   PMREMGenerator,
   Scene,
@@ -13,6 +13,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { FXAAPass } from 'three/examples/jsm/postprocessing/FXAAPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Debug } from '../debug/Debug';
 import { Physics } from '../physics/Physics';
@@ -48,6 +49,14 @@ import { Save } from './Save';
 import { SystemRegistry, type GameSystem, type SystemEntry, type SystemModule } from './System';
 import { Time } from './Time';
 
+export type GraphicsQuality = 'performance' | 'balanced' | 'high';
+
+const qualityOptions = {
+  performance: { maxRatio: 1, resolution: 0.83, shadow: 512 },
+  balanced: { maxRatio: 1.25, resolution: 1, shadow: 1024 },
+  high: { maxRatio: Config.render.maxPixelRatio, resolution: 1, shadow: Config.render.shadowMapSize },
+};
+
 type ModuleLoader = () => Promise<{ default: SystemModule }>;
 
 /**
@@ -58,6 +67,8 @@ export class Game {
   readonly renderer: WebGLRenderer;
   readonly composer: EffectComposer;
   readonly bloomPass: UnrealBloomPass;
+  private readonly aaPass = new FXAAPass();
+  private quality: GraphicsQuality = 'high';
   readonly scene = new Scene();
   /** Root for the outdoor city; interiors hide it while inside. */
   readonly worldRoot = new Group();
@@ -94,7 +105,7 @@ export class Game {
     this.renderer.toneMappingExposure = Config.render.toneMappingExposure;
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.shadowMap.enabled = Config.render.shadows;
-    this.renderer.shadowMap.type = PCFSoftShadowMap;
+    this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.info.autoReset = false;
 
     const pmrem = new PMREMGenerator(this.renderer);
@@ -115,12 +126,13 @@ export class Game {
     this.composer.addPass(new RenderPass(this.scene, this.viewCamera));
     this.bloomPass = new UnrealBloomPass(
       new Vector2(window.innerWidth, window.innerHeight),
-      0.10,
-      0.22,
-      1.65,
+      0.17,
+      0.32,
+      1.22,
     );
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
+    this.composer.addPass(this.aaPass);
 
     this.scene.add(this.worldRoot, this.interiorRoot, this.actorsRoot);
     this.input = new Input(canvas);
@@ -129,7 +141,7 @@ export class Game {
     this.save = new Save(this.events, this.time);
     this.debug = new Debug(this);
 
-    window.addEventListener('resize', () => this.onResize());
+    window.addEventListener('resize', this.onResize);
   }
 
   // --- Typed accessors for foundation systems ------------------------------
@@ -226,26 +238,26 @@ export class Game {
     const loaders = import.meta.glob('../systems/*/index.ts') as Record<string, ModuleLoader>;
     const wanted = this.parseSystemsFilter();
     const modules: SystemModule[] = [];
-    for (const [path, load] of Object.entries(loaders)) {
+    await Promise.all(Object.entries(loaders).map(async ([path, load]) => {
       const id = path.split('/').slice(-2, -1)[0];
-      if (wanted && !wanted.has(id)) continue;
+      if (wanted && !wanted.has(id)) return;
       try {
         const mod = await load();
         if (!mod.default || mod.default.id !== id) {
           console.error(`[system:${id}] index.ts must default-export a SystemModule with id '${id}'`);
-          continue;
+          return;
         }
         modules.push(mod.default);
       } catch (err) {
         console.error(`[system:${id}] failed to load module`, err);
       }
-    }
+    }));
     if (wanted) {
       for (const id of wanted) {
         if (!modules.some((m) => m.id === id)) console.warn(`[game] ?systems= requested unknown system '${id}'`);
       }
     }
-    modules.sort((a, b) => a.priority - b.priority);
+    modules.sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id));
 
     for (const module of modules) {
       let entry: SystemEntry | undefined;
@@ -294,6 +306,9 @@ export class Game {
       this.call(entry, () => entry.instance.dispose?.());
     }
     this.physics.dispose();
+    window.removeEventListener('resize', this.onResize);
+    for (const pass of this.composer.passes) pass.dispose();
+    this.composer.dispose();
     this.renderer.dispose();
   }
 
@@ -366,13 +381,33 @@ export class Game {
     this.events.emit('game:systemDisabled', { id: entry.id, error: err });
   }
 
-  private onResize(): void {
+  setQuality(mode: GraphicsQuality): void {
+    if (mode === this.quality) return;
+    this.quality = mode;
+    this.aaPass.enabled = this.bloomPass.enabled = mode !== 'performance';
+    if (this.systems.has('world')) {
+      const shadow = this.world.dayNight.sun.shadow;
+      const size = qualityOptions[mode].shadow;
+      shadow.mapSize.set(size, size);
+      shadow.map?.dispose();
+      shadow.map = null;
+      shadow.needsUpdate = true;
+    }
+    this.onResize();
+  }
+
+  private readonly onResize = (): void => {
+    const { maxRatio, resolution } = qualityOptions[this.quality];
+    const ratio = Math.min(window.devicePixelRatio, maxRatio) * resolution;
+    if (ratio !== this.renderer.getPixelRatio()) {
+      this.renderer.setPixelRatio(ratio);
+      this.composer.setPixelRatio(ratio);
+    }
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.composer.setSize(w, h);
-    this.bloomPass.setSize(w, h);
     this.viewCamera.aspect = w / h;
     this.viewCamera.updateProjectionMatrix();
-  }
+  };
 }

@@ -116,6 +116,7 @@ export interface GameEvents {
   'ability:activated': { character: CharacterId };
   'ability:ended': { character: CharacterId };
 
+  'ui:online': Record<string, never>;
   'ui:newGame': Record<string, never>;
   'ui:continue': Record<string, never>;
   'ui:paused': Record<string, never>;

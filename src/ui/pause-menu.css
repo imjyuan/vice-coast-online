@@ -13,6 +13,7 @@
 
 .pause-left {
   width: 340px;
+  overflow-y: auto;
   flex: none;
   padding: 56px 40px;
   box-sizing: border-box;
@@ -21,7 +22,7 @@
 }
 
 .pause-left .menu-heading {
-  font-size: 64px;
+  font-size: 50px;
   color: var(--color-accent-pink);
   text-shadow:
     0 0 18px rgba(255, 79, 163, 0.55),
@@ -68,4 +69,31 @@
   letter-spacing: 1.5px;
   text-transform: uppercase;
   color: var(--color-muted);
+}
+
+.settings-quality {
+  grid-column: 2 / span 2;
+  display: flex;
+  gap: 4px;
+}
+.settings-quality button {
+  flex: 1;
+  padding: 7px 0;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  background: #fff1;
+  border: 1px solid #fff3;
+}
+.settings-quality button[aria-pressed=true] {
+  color: #081027;
+  background: #7bf3dc;
+  font-weight: 700;
+}
+@media (max-width: 850px), (max-height: 610px) {
+  .pause-left { width: min(35vw,245px); padding: 20px }
+  .pause-left .menu-heading { font-size: clamp(18px,4.5vw,33px) }
+  .pause-buttons .menu-button { font-size: 16px; padding: 9px }
+  .pause-right { padding: 24px 16px; min-width: 0 }
+  .settings-row { grid-template-columns: 1fr minmax(50px,42%) 40px; gap: 6px }
 }

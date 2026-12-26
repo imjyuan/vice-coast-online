@@ -13,6 +13,7 @@ import { buildSpecialAreas } from './city/SpecialAreas';
 import { createStaticEntities, type StaticEntities } from './city/StaticEntities';
 import type { Districts } from './Districts';
 import type { Landmarks } from './Landmarks';
+import { PierWheel } from './city/PierWheel';
 import { Props } from './Props';
 import { RoadGraph } from './RoadGraph';
 import { buildRoadGraph } from './RoadGraphBuilder';
@@ -24,6 +25,7 @@ export interface CityBuild {
   materials: CityMaterials;
   entities: StaticEntities;
   water: Water;
+  wheel: PierWheel;
   props: Props;
   signs: SignAtlas;
   root: Group;
@@ -69,7 +71,7 @@ export function generateCity(game: Game, districts: Districts, landmarks: Landma
 
   const roadGraph = buildRoadGraph(ROAD_LINES);
   const ground = buildGround({ physics, materials, districts, entities, parent: root });
-  const water = new Water(physics, game.events, entities, root);
+  const water = new Water(physics, game.events, entities, root, game.world.dayNight.weather);
   const batches = new ChunkBatches();
   const props = new Props(materials, physics, entities, rng.fork('props'));
 
@@ -78,6 +80,7 @@ export function generateCity(game: Game, districts: Districts, landmarks: Landma
   const marks = buildLandmarks({ landmarks, batches, physics, entities, signs, materials, parent: root, props, rng: rng.fork('landmarks') });
   const special = buildSpecialAreas({ batches, physics, entities, props, rng: rng.fork('special'), materials, parent: root, graph: roadGraph });
 
+  const wheel = new PierWheel(root, physics, entities);
   const built = batches.build(root, materials);
   const propMeshes = props.build(root);
   const meshes = [...ground.meshes, ...roads.meshes, ...built.meshes, ...propMeshes, ...special.meshes, marks.signMesh];
@@ -86,6 +89,7 @@ export function generateCity(game: Game, districts: Districts, landmarks: Landma
     materials,
     entities,
     water,
+    wheel,
     props,
     signs,
     root,

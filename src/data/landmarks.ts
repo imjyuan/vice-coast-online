@@ -47,7 +47,7 @@ const HEADING: Record<Face, number> = { W: -Math.PI / 2, E: Math.PI / 2, N: Math
 
 /**
  * Places a building flush against both sidewalks of a street corner so its door
- * marker is within 15 m of the intersection node (GPS/spawn friendliness).
+ * marker stays close to the curb corner regardless of the road width.
  */
 function corner(
   node: [number, number],

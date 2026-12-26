@@ -8,6 +8,8 @@ import type { Districts } from '../Districts';
 import type { StaticEntities } from './StaticEntities';
 
 const W = Config.world;
+/** Only the island's rendered concrete stops here. Its collider reaches the water. */
+export const BEACH_X = 878;
 
 export interface GroundOptions {
   physics: Physics;
@@ -45,14 +47,18 @@ export function buildGround(opts: GroundOptions): { meshes: Mesh[] } {
     const w = r.x1 - r.x0;
     const d = r.z1 - r.z0;
     const cell = 25;
-    const geom = new PlaneGeometry(w, d, Math.ceil(w / cell), Math.ceil(d / cell));
+    // The concrete shader uses a depth bias. Drawing it below the beach would
+    // obscure the sand at grazing angles, so share an edge at the boardwalk.
+    const renderWidth = land.kind === 'island' ? BEACH_X - r.x0 : w;
+    const renderCenter = r.x0 + renderWidth / 2;
+    const geom = new PlaneGeometry(renderWidth, d, Math.ceil(renderWidth / cell), Math.ceil(d / cell));
     geom.rotateX(-Math.PI / 2);
     const pos = geom.getAttribute('position');
     const colors = new Float32Array(pos.count * 3);
     const cx = (r.x0 + r.x1) / 2;
     const cz = (r.z0 + r.z1) / 2;
     for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i) + cx;
+      const x = pos.getX(i) + renderCenter;
       const z = pos.getZ(i) + cz;
       const district = districts.at(x, z) ?? districts.nearest(x, z);
       color.set(district.groundColor);
@@ -66,10 +72,10 @@ export function buildGround(opts: GroundOptions): { meshes: Mesh[] } {
     geom.setAttribute('color', new BufferAttribute(colors, 3));
     // Scale UVs so the 4 m noise texture tiles at a pleasant density.
     const uv = geom.getAttribute('uv');
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * w) / 8, (uv.getY(i) * d) / 8);
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * renderWidth) / 8, (uv.getY(i) * d) / 8);
     const material = land.kind === 'swamp' ? materials.grass : land.kind === 'island' ? materials.concrete : materials.grass;
     const mesh = new Mesh(geom, material);
-    mesh.position.set(cx, 0, cz);
+    mesh.position.set(renderCenter, 0, cz);
     mesh.receiveShadow = true;
     mesh.name = `ground:${land.kind}`;
     mesh.matrixAutoUpdate = false;

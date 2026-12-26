@@ -4,6 +4,7 @@ import type { Game } from '../../core/Game';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 import type { DistrictDef } from '../../data/districts';
 import { generateCity, type CityBuild } from '../../world/CityGenerator';
+import { ContactShadows } from '../../world/ContactShadows';
 import { DayNight } from '../../world/DayNight';
 import { Districts } from '../../world/Districts';
 import { Landmarks } from '../../world/Landmarks';
@@ -18,6 +19,7 @@ export class WorldSystem implements GameSystem {
   readonly districts = new Districts();
   readonly landmarks = new Landmarks();
   dayNight!: DayNight;
+  private contact!: ContactShadows;
   city!: CityBuild;
   private readonly sunColor = new Color();
   private readonly focus = new Vector3();
@@ -27,6 +29,7 @@ export class WorldSystem implements GameSystem {
   init(): void {
     const t0 = performance.now();
     this.dayNight = new DayNight(this.game);
+    this.contact = new ContactShadows(this.game);
     this.city = generateCity(this.game, this.districts, this.landmarks);
     const ms = performance.now() - t0;
     const s = this.city.stats;
@@ -69,11 +72,17 @@ export class WorldSystem implements GameSystem {
     this.dayNight.update(dt, player ? this.focus : null);
     const night = this.dayNight.night01;
     this.city.materials.setNight(night);
+    this.city.props.setNight(night);
+    this.contact.update();
+    this.city.wheel.update(this.game.time.elapsed, night);
     this.sunColor.copy(this.dayNight.sun.color);
     this.city.water.update(this.game.time.realElapsed, this.dayNight.horizonColor, this.dayNight.sunDirection, this.sunColor, night);
   }
 
   dispose(): void {
+    this.contact.dispose();
+    this.city.wheel.dispose();
+    this.city.props.disposeLighting();
     this.city.water.dispose();
     this.city.materials.dispose();
     this.dayNight.dispose();

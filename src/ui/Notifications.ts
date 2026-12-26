@@ -33,7 +33,7 @@ export class Notifications implements UiComponent {
         if (Math.abs(e.delta) < N.moneyThreshold) return;
         this.post(humaniseReason(e.reason), 'money', e.delta);
       }),
-      game.events.on('save:saved', () => this.post('Game saved', 'info')),
+      game.events.on('save:saved', () => this.post('游戏进度已保存', 'info')),
     );
   }
 
@@ -48,7 +48,9 @@ export class Notifications implements UiComponent {
     // Two frames so the initial transform is committed before the class flips (CSS transition).
     requestAnimationFrame(() => requestAnimationFrame(() => node.classList.add('in')));
     this.entries.push({ el: node, ttl: N.seconds, fading: false });
-    while (this.entries.length > N.max) this.retire(this.entries[0]);
+    // retire() starts a fade and only update() can finish it. Overflow must
+    // evict synchronously so burst notifications never block the frame.
+    if (this.entries.length > N.max) this.entries.shift()!.el.remove();
     this.game.audio.play(kind === 'money' ? 'ui.notification.money' : 'ui.notification');
   }
 

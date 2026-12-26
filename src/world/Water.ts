@@ -1,4 +1,4 @@
-import { Color, DoubleSide, Group, Mesh, PlaneGeometry, ShaderMaterial, UniformsLib, UniformsUtils, Vector3 } from 'three';
+import { Color, type DataTexture, Vector2, DoubleSide, Group, Mesh, PlaneGeometry, ShaderMaterial, UniformsLib, UniformsUtils, Vector3 } from 'three';
 import { Config } from '../core/Config';
 import type { V3 } from '../core/entities';
 import type { Events } from '../core/Events';
@@ -53,39 +53,50 @@ const fragmentShader = /* glsl */ `
   uniform float uOpacity;
   varying vec3 vWorldPos;
 
-  float wave(vec2 p, vec2 dir, float freq, float speed) {
-    return sin(dot(p, dir) * freq + uTime * speed);
-  }
+  uniform sampler2D uNoise;
+  uniform float uNight;
+  uniform float uBeach;
+  uniform float uCoast;
+  uniform vec2 uEnds;
 
   void main() {
     vec2 p = vWorldPos.xz;
-    float h = wave(p, vec2(0.8, 0.6), 0.35, 1.1) * 0.5 + wave(p, vec2(-0.5, 0.9), 0.7, 1.7) * 0.3 + wave(p, vec2(0.3, -1.0), 1.6, 2.3) * 0.2;
-    // Analytic-ish normal from wave slopes.
-    vec3 n = normalize(vec3(
-      0.35 * 0.8 * cos(dot(p, vec2(0.8, 0.6)) * 0.35 + uTime * 1.1) * 0.5 + 0.7 * -0.5 * cos(dot(p, vec2(-0.5, 0.9)) * 0.7 + uTime * 1.7) * 0.3,
-      1.0,
-      0.35 * 0.6 * cos(dot(p, vec2(0.8, 0.6)) * 0.35 + uTime * 1.1) * 0.5 + 0.7 * 0.9 * cos(dot(p, vec2(-0.5, 0.9)) * 0.7 + uTime * 1.7) * 0.3
-    ));
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
-    float fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
-    // Tropical turquoise shallows & rolling white surf foam along the Vice Beach shoreline (x ~ 940)
-    float shoreDist = abs(vWorldPos.x - 940.0);
-    float inBeachZ = step(-430.0, vWorldPos.z) * step(vWorldPos.z, 430.0);
-    float shallowBand = exp(-shoreDist * 0.045) * inBeachZ;
-    vec3 turquoise = vec3(0.14, 0.78, 0.80);
-    vec3 base = mix(uDeep, uShallow, 0.5 + 0.5 * h);
-    base = mix(base, turquoise, shallowBand * 0.62);
-    float surfWave = sin(shoreDist * 0.65 - uTime * 2.2 + sin(vWorldPos.z * 0.08) * 2.0);
-    float foam = smoothstep(0.68, 0.96, surfWave) * exp(-shoreDist * 0.09) * inBeachZ;
-    float edgeFoam = smoothstep(3.2, 0.4, shoreDist) * inBeachZ * (0.65 + 0.35 * h);
-    vec3 color = mix(base, uSky, 0.16 + 0.52 * fresnel);
-    color = mix(color, vec3(0.96, 0.99, 1.0), clamp(foam * 0.72 + edgeFoam * 0.65, 0.0, 0.88));
-    vec3 halfDir = normalize(uSunDir + viewDir);
-    float spec = pow(max(dot(n, halfDir), 0.0), 160.0);
-    float sparkle = pow(max(dot(n, halfDir), 0.0), 36.0) * 0.14;
-    color += uSunColor * (spec * 1.85 + sparkle);
+    float dx = max(p.x - uCoast, 0.);
+    float beach = uBeach * step(uCoast, p.x) * smoothstep(uEnds.x - 3., uEnds.x + 2., p.y)
+                  * (1. - smoothstep(uEnds.y - 2., uEnds.y + 3., p.y));
+    float shallow = beach * exp(-dx * .042);
+    float time = uTime * .021;
+    vec3 swell = texture2D(uNoise, p * vec2(.014,.009) + vec2(time, time * .17)).rgb;
+    vec3 ripple = texture2D(uNoise, p.yx * vec2(.045,.063) + vec2(-time, time * 1.25)).rbg;
+    float wave = .7 * swell.r + .3 * ripple.r;
+    vec2 slope = (swell.gb - .5) * .53 + (ripple.gb - .5) * .39;
+    slope.x += .055 * sin(p.x * .93 + p.y * .14 + uTime * 1.5);
+    vec3 n = normalize(vec3(slope.x, 1., slope.y));
+    float facing = clamp(dot(n, viewDir), 0., 1.);
+    float fresnel = .035 + .68 * pow(1. - facing, 4.);
+    float light = 1. - .86 * uNight;
+    vec3 base = mix(uDeep, uShallow, .16 + .42 * wave);
+    vec3 lagoon = mix(vec3(.018,.52,.54), vec3(.25,.82,.64), wave);
+    base = mix(base, lagoon, shallow * .92) * light;
+    vec3 reflected = reflect(-viewDir, n);
+    vec3 sky = mix(uSky, vec3(.06,.32,.62) * light, smoothstep(0.,.52,reflected.y));
+    vec3 color = mix(base, sky, fresnel);
+    // Broken lines of surf roll towards the sand, including little pockets between crests.
+    if (shallow > .05) {
+      float phase = dx * .86 + 1.65 * uTime + 3.5 * (swell.r - .5) + .46 * sin(p.y * .6);
+      float foam = smoothstep(.68,1.,sin(phase)) * exp(-dx * .097);
+      float swash = 1. - smoothstep(.1,1.55 + 1.45 * wave,dx);
+      float lace = smoothstep(.25,.57,ripple.r + .26 * sin(phase));
+      color = mix(color, vec3(.86,1.,.99) * (.16 + .84 * light),
+        clamp((foam * .82 + swash) * (.22 + .78 * lace) * beach,0.,1.));
+    }
+    float highlight = max(0., dot(n, normalize(viewDir + uSunDir)));
+    color += uSunColor * (2.3 * pow(highlight, 245.) + .22 * pow(highlight, 38.));
     gl_FragColor = vec4(color, uOpacity);
     #include <fog_fragment>
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -104,11 +115,17 @@ export class Water {
     private readonly events: Events,
     entities: StaticEntities,
     parent: Group,
+    noise: DataTexture,
   ) {
     this.group.name = 'water';
     this.ocean = this.makeMaterial(new Color(0x09426b), new Color(0x1da8c4), 0.93);
     this.swamp = this.makeMaterial(new Color(0x2f4a2a), new Color(0x5a7a3a), 0.9);
     this.materials = [this.ocean, this.swamp];
+    this.ocean.uniforms.uBeach.value = 1;
+    for (const material of this.materials) {
+      material.uniforms.uNoise = { value: noise };
+      material.forceSinglePass = true;
+    }
 
     const size = W.size * 2.6;
     const oceanMesh = new Mesh(new PlaneGeometry(size, size, 1, 1), this.ocean);
@@ -161,6 +178,10 @@ export class Water {
           uSunDir: { value: new Vector3(0, 1, 0) },
           uSunColor: { value: new Color(1, 0.9, 0.7) },
           uOpacity: { value: opacity },
+          uBeach: { value: 0 },
+          uNight: { value: 0 },
+          uCoast: { value: W.island.x1 },
+          uEnds: { value: new Vector2(W.island.z0, W.island.z1) },
         },
       ]),
       transparent: true,
@@ -189,6 +210,7 @@ export class Water {
     for (const m of this.materials) {
       const u = m.uniforms;
       u.uTime.value = time;
+      u.uNight.value = night01;
       (u.uSky.value as Color).copy(skyColor).multiplyScalar(1 - 0.6 * night01);
       (u.uSunDir.value as Vector3).copy(sunDir);
       (u.uSunColor.value as Color).copy(sunColor).multiplyScalar(1 - 0.7 * night01);
