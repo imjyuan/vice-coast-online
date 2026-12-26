@@ -1,10 +1,9 @@
 import { defineConfig } from 'vitest/config';
 import { multiplayerVitePlugin } from './server/wsRelay';
-import { sharedRigAssets } from './scripts/sharedRigAssets';
 
 export default defineConfig({
   base: './',
-  plugins: [multiplayerVitePlugin(), sharedRigAssets()],
+  plugins: [multiplayerVitePlugin()],
   server: {
     host: true,
     allowedHosts: true,

@@ -1,37 +1,60 @@
 import { readFileSync } from 'node:fs';
-import { Box3, BoxGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
+import { Box3, BoxGeometry, Group, Mesh, MeshStandardMaterial, SkinnedMesh, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadSharedClips, sharedRigs } from '../scripts/sharedRigAssets';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prepareCarModel } from '../src/gfx/CarModel';
+import { CAST_MOTIONS } from '../src/gfx/CastActor';
+import { CAST_PATHS, MOTION_BANKS, motionBank, type CastKey } from '../src/gfx/ModelAssets';
 
-const read = (name: string) => readFileSync(`public/models/${name}.glb`);
-
-describe('published NPC assets', () => {
-  it('preserves geometry, materials, skin and joint order in Three.js', async () => {
-    const pack = loadSharedClips(read('player_heroine'));
-    for (const name of sharedRigs) {
-      const source = read(name);
-      const packed = pack(source);
-      expect(packed.length).toBeLessThan(source.length);
-      const original = JSON.parse(source.toString('utf8', 20, 20 + source.readUInt32LE(12)));
-      const parsed = await new GLTFLoader().parseAsync(Uint8Array.from(packed).buffer, '');
-      const json = JSON.parse(packed.toString('utf8', 20, 20 + packed.readUInt32LE(12)));
-      for (const key of ['nodes', 'materials', 'skins', 'meshes', 'scenes']) {
-        expect(json[key]).toEqual(original[key]);
-      }
-      expect(parsed.animations).toHaveLength(0);
-      const start = 28 + source.readUInt32LE(12);
-      const payload = packed.subarray(28 + packed.readUInt32LE(12), 28 + packed.readUInt32LE(12) + json.buffers[0].byteLength);
-      expect(payload.equals(source.subarray(start, start + payload.length))).toBe(true);
-    }
+// Node has Blob URLs but no image decoder. Only stub the browser bitmap step so
+// Three still parses the embedded image, materials, skin and actual motion tracks.
+beforeEach(() => {
+  vi.stubGlobal('self', globalThis);
+  vi.stubGlobal('createImageBitmap', async (blob: Blob) => {
+    if (!blob.size) throw new Error('Empty embedded image');
+    return { width: 1, height: 1, close: () => {} };
   });
+});
 
-  it('keeps custom animations intact when a rig is re-exported with a changed clip', () => {
-    const pack = loadSharedClips(read('player_heroine'));
-    const modified = read(sharedRigs[0]);
-    modified[modified.length - 8] ^= 1;
-    expect(pack(modified)).toBe(modified);
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.resetModules();
+});
+
+async function parseModel(url: string) {
+  const bytes = readFileSync('public/' + url);
+  const gltf = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  const textures = gltf.parser.json.textures ?? [];
+  for (let i = 0; i < textures.length; i++) expect(await gltf.parser.getDependency('texture', i)).toBeTruthy();
+  return gltf;
+}
+
+describe('Blender cast', () => {
+  it('binds every authored action to each independent rig and keeps feet near the origin', async () => {
+    const banks = { mira: await parseModel(CAST_PATHS.mira), sol: await parseModel(CAST_PATHS.sol) };
+    for (const bank of Object.values(banks)) {
+      expect(bank.animations.map((c) => c.name)).toEqual(expect.arrayContaining(Object.values(CAST_MOTIONS)));
+    }
+    expect(Object.keys(CAST_PATHS)).toHaveLength(12);
+    for (const key of Object.keys(CAST_PATHS) as CastKey[]) {
+      const source = motionBank(key);
+      const bank = banks[source];
+      const targets = new Set(bank.animations.flatMap((c) => c.tracks.map((t) => t.name.split('.')[0])));
+      expect(targets.has('Hips')).toBe(true);
+      const model = key === source ? bank : await parseModel(CAST_PATHS[key]);
+      if (key !== source) expect(model.animations).toHaveLength(0);
+      const mesh = model.scene.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh;
+      expect(mesh, key).toBeInstanceOf(SkinnedMesh);
+      expect(mesh.geometry.getAttribute('skinWeight').count).toBe(mesh.geometry.getAttribute('position').count);
+      for (const name of targets) expect(model.scene.getObjectByName(name), key + '/' + name).toBeDefined();
+      expect(model.scene.getObjectByName('RightHand')).toBeDefined();
+      model.scene.updateMatrixWorld(true);
+      const bounds = new Box3().setFromObject(model.scene);
+      expect(Math.abs(bounds.min.y), key).toBeLessThan(0.05);
+      expect(bounds.max.y, key).toBeGreaterThan(1.5);
+      expect(bounds.max.y, key).toBeLessThan(2.05);
+    }
   });
 });
 
@@ -53,16 +76,17 @@ describe('vehicle batching', () => {
 });
 
 describe('model startup', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-  });
-
-  it('reports completion for each active asset and only tries backup rigs after both heroes fail', async () => {
+  it('loads only the new cast and retries a failed motion library request', async () => {
     vi.stubGlobal('window', {});
     const fixture = await new GLTFLoader().parseAsync('{"asset":{"version":"2.0"},"scenes":[{}]}', '');
+    const attempts = new Map<string, number>();
     const load = vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockImplementation(async (url) => {
-      if (url.endsWith('player_custom_female.glb') || url.endsWith('player_heroine.glb')) throw new Error('absent');
+      if (MOTION_BANKS.some((k) => CAST_PATHS[k] === url)) {
+        const count = (attempts.get(url) ?? 0) + 1;
+        attempts.set(url, count);
+        if (count === 1) throw new Error('transient error');
+        return parseModel(url);
+      }
       return fixture;
     });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -71,9 +95,77 @@ describe('model startup', () => {
     let total = 0;
     await preloadModels((done, all) => { progress.push(done); total = all; });
     expect(progress).toEqual(Array.from({ length: total + 1 }, (_, i) => i));
-    expect(load).toHaveBeenCalledTimes(total + 1);
-    expect(getLoadedModel('player_main')).toBeTruthy();
-    expect(getLoadedModel('player_xbot')).toBeNull();
-    expect(getLoadedModel('npc_soldier')).toBeNull();
+    expect(load).toHaveBeenCalledTimes(total + MOTION_BANKS.length);
+    const requests = load.mock.calls.map(([url]) => url);
+    expect(requests).toEqual(expect.arrayContaining(Object.values(CAST_PATHS)));
+    expect(requests.some((url) => /\/models\/(player|npc_)/.test(url))).toBe(false);
+    for (const key of MOTION_BANKS) {
+      expect(getLoadedModel(key)).toBeTruthy();
+      expect(attempts.get(CAST_PATHS[key])).toBe(2);
+    }
+  });
+
+  it('prevents spawning unanimated characters when a motion bank is unavailable', async () => {
+    vi.stubGlobal('window', {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fixture = await new GLTFLoader().parseAsync('{"asset":{"version":"2.0"},"scenes":[{}]}', '');
+    vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockImplementation(async (url) => {
+      if (url === CAST_PATHS.sol) throw new Error('unavailable');
+      return url === CAST_PATHS.mira ? parseModel(url) : fixture;
+    });
+    const { preloadModels } = await import('../src/gfx/ModelAssets');
+    await expect(preloadModels()).rejects.toThrow('motion library: sol');
+  });
+
+  it('swaps protagonists without moving the root and restores hand and steering transforms', async () => {
+    vi.stubGlobal('window', {});
+    const fixture = await new GLTFLoader().parseAsync('{"asset":{"version":"2.0"},"scenes":[{}]}', '');
+    vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockImplementation(async (url) => {
+      if (url === CAST_PATHS.mira || url === CAST_PATHS.sol || url === CAST_PATHS.kai || url.endsWith('/gun_pistol.glb')) return parseModel(url);
+      return fixture;
+    });
+    const { preloadModels, getLoadedAnimations } = await import('../src/gfx/ModelAssets');
+    const { buildPed, animatePed, setPedCharacter } = await import('../src/gfx/PedBuilder');
+    await preloadModels();
+    const rig = buildPed('lucia');
+    const root = rig.root;
+    root.position.set(4, 2, 1);
+    expect(rig.actor.key).toBe('mira');
+    const [heroIdle, npcIdle] = MOTION_BANKS.map((k) => getLoadedAnimations(k).find((c) => c.name === CAST_MOTIONS.idle)!);
+    expect(rig.actor.mixer.existingAction(heroIdle)?.isRunning()).toBe(true);
+    expect(rig.actor.mixer.existingAction(npcIdle)).toBeNull();
+    setPedCharacter(rig, 'jason');
+    expect(rig.actor.mixer.existingAction(npcIdle)?.isRunning()).toBe(true);
+    expect(rig.actor.mixer.existingAction(heroIdle)).toBeNull();
+    expect(rig.root).toBe(root);
+    expect(root.children).toHaveLength(1);
+    expect(rig.actor.key).toBe('kai');
+    const pose = { phase: 0, speed01: 0, aiming: true, handsUp: false, fallen: 0, weaponId: 'pistol' };
+    const hand = root.getObjectByName('RightHand')!;
+    const count = hand.children.length;
+    animatePed(rig, pose, 0.3);
+    expect(hand.children).toHaveLength(count + 1);
+    const barrel = hand.children[count].getWorldDirection(new Vector3());
+    expect(barrel.z).toBeGreaterThan(0.95);
+    for (const speed01 of [0.22, 0.8]) {
+      animatePed(rig, { ...pose, speed01 }, 0.3);
+      const knee = root.getObjectByName('RightLeg')!;
+      const before = knee.quaternion.clone();
+      animatePed(rig, { ...pose, speed01 }, 0.1);
+      expect(before.angleTo(knee.quaternion)).toBeGreaterThan(0.01);
+      expect(hand.children[count].getWorldDirection(new Vector3()).z).toBeGreaterThan(0.95);
+    }
+    const driving = { ...pose, driving: true, steer: 1, vehicleArchetype: 'sports' };
+    animatePed(rig, driving, 0.25);
+    expect(hand.children).toHaveLength(count);
+    const arm = root.getObjectByName('RightArm')!;
+    const q = arm.quaternion.clone();
+    for (let i = 0; i < 20; i++) animatePed(rig, driving, 0);
+    expect(q.angleTo(arm.quaternion)).toBeLessThan(0.002);
+    animatePed(rig, { ...pose, handsUp: true }, 0.3);
+    expect(rig.actor.state).toBe('handsUp');
+    expect(rig.actor.root.scale.y).toBe(1);
+    expect(root.position.toArray()).toEqual([4, 2, 1]);
+    rig.actor.dispose();
   });
 });

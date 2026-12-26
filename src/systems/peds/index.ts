@@ -30,7 +30,7 @@ interface BrainSet {
 }
 
 /**
- * Pedestrians: pooled `Ped` entities, one shared character controller, instanced
+ * Pedestrians: pooled `Ped` entities, one shared character controller, skinned
  * rendering, ambient spawning, spatial hash queries and the cross-system event hooks
  * (aimed at, crimes, explosions, horns, carjacks, vehicle contacts).
  */
@@ -97,7 +97,7 @@ export class PedSystem implements GameSystem, IPedsPeer {
     const ground = this.game.physics.groundHeightAt(position.x, position.z, position.y + 3, 12);
     tmpV.set(position.x, (ground ?? position.y) + 0.05, position.z);
     ped.spawn(type, palette, tmpV, opts?.heading ?? this.rng.range(0, Math.PI * 2), brain);
-    ped.instanceIndex = this.renderer.acquire(palette);
+    ped.instanceIndex = this.renderer.acquire(ped);
     if (opts?.weaponId !== undefined) ped.weaponId = opts.weaponId;
     else if (type.id === 'gang' || type.id === 'dealer') {
       ped.weaponId = this.rng.chance(0.75) ? (this.rng.chance(0.35) ? 'smg' : 'pistol') : null;

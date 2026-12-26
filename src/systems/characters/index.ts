@@ -3,7 +3,7 @@ import type { Game } from '../../core/Game';
 import type { CharacterId, ICharactersPeer, WeaponId } from '../../core/peers';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 import { LANDMARK_BY_ID } from '../../data/landmarks';
-import { PED_PALETTES, setPedPalette } from '../../gfx/PedBuilder';
+import { setPedCharacter } from '../../gfx/PedBuilder';
 import { AbilityFx } from '../../ui/missions/AbilityFx';
 import { CharacterWheel } from '../../ui/missions/CharacterWheel';
 import type { MissionSystem } from '../missions';
@@ -203,8 +203,7 @@ export class CharacterSystem implements GameSystem, ICharactersPeer {
 
   private dress(id: CharacterId): void {
     const entity = this.game.player.entity;
-    const palette = PED_PALETTES[id];
-    if (palette) setPedPalette(entity.rig, palette);
+    setPedCharacter(entity.rig, id);
     this.applyStats(id);
   }
 

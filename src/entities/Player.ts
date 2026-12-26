@@ -11,7 +11,7 @@ import {
   type V3,
 } from '../core/entities';
 import type { Game } from '../core/Game';
-import { animatePed, buildPed, PED_PALETTES, type PedPose, type PedRig } from '../gfx/PedBuilder';
+import { animatePed, buildPed, type PedPose, type PedRig } from '../gfx/PedBuilder';
 import { Groups, interactionGroups } from '../physics/Physics';
 
 export interface PlayerMoveInput {
@@ -89,7 +89,7 @@ export class Player implements Entity, IDamageable {
 
   constructor(private readonly game: Game, spawn: V3, heading: number) {
     this.heading = heading;
-    this.rig = buildPed(PED_PALETTES.lucia, true);
+    this.rig = buildPed('lucia');
     this.object3d = this.rig.root;
     this.object3d.name = 'player';
     game.actorsRoot.add(this.object3d);
@@ -360,7 +360,7 @@ export class Player implements Entity, IDamageable {
       const v = this.mounted.vehicle as IEnterable &
         Entity & {
           heading?: number;
-          archetype?: { dims: { width: number }; seats: number };
+          archetype?: { id: string; dims: { width: number }; seats: number };
           controls?: { steer: number };
         };
       this.position.copy(v.position);
@@ -388,10 +388,11 @@ export class Player implements Entity, IDamageable {
       this.pose.blocking = false;
       this.pose.punch = 0;
       this.pose.fallen = 0;
-      this.pose.driving = !isPassenger;
-      this.pose.sitting = isPassenger;
+      this.pose.vehicleArchetype = v.archetype?.id;
+      this.pose.driving = seatIdx === 0;
+      this.pose.sitting = seatIdx !== 0;
       this.pose.swimming = false;
-      this.pose.steer = isPassenger ? 0 : (v.controls?.steer ?? 0);
+      this.pose.steer = seatIdx !== 0 ? 0 : (v.controls?.steer ?? 0);
       animatePed(this.rig, this.pose, dt);
       return;
     }
@@ -502,6 +503,7 @@ export class Player implements Entity, IDamageable {
   }
 
   dispose(): void {
+    this.rig.actor.dispose();
     this.game.actorsRoot.remove(this.object3d);
     this.game.physics.world.removeCharacterController(this.controller);
     this.game.physics.removeBody(this.body);

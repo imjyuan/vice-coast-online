@@ -1,7 +1,7 @@
-import { AnimationMixer, Box3, BoxGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from 'three';
-import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { Box3, BoxGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from 'three';
+import { CastActor } from '../../gfx/CastActor';
 import type { Vehicle } from '../../entities/Vehicle';
-import { cloneModelScene, getLoadedAnimations, getLoadedModel, type ModelAssetKey } from '../../gfx/ModelAssets';
+import { cloneModelScene, type CastKey, type ModelAssetKey } from '../../gfx/ModelAssets';
 import {
   CAR_PART_INSTANCES,
   CAR_PART_KINDS,
@@ -59,7 +59,7 @@ export class VehicleRenderer {
     number,
     { root: Group; arch: string; sirenRedMat?: MeshBasicMaterial; sirenBlueMat?: MeshBasicMaterial }
   >();
-  private readonly npcDrivers = new Map<number, { root: Group; isPolice: boolean }>();
+  private readonly npcDrivers = new Map<number, { root: Group; actor: CastActor; isPolice: boolean }>();
   private readonly driverOffset = new Vector3();
 
   constructor(parent: Group, readonly capacity: number) {
@@ -204,37 +204,21 @@ export class VehicleRenderer {
       return;
     }
     if (!entry || entry.isPolice !== v.isPolice) {
-      if (entry) this.parent.remove(entry.root);
-      const pool: readonly ModelAssetKey[] = ['npc_street_m', 'npc_office_f', 'npc_doctor_m', 'npc_swimmer_man', 'npc_elder_m'];
-      const key: ModelAssetKey = v.isPolice ? 'npc_police' : pool[slot % pool.length];
-      const src = getLoadedModel(key);
-      if (!src) return;
-      const inner = cloneSkinned(src) as Group;
-      const box = new Box3().setFromObject(inner);
-      const h = box.max.y - box.min.y;
-      const s = h > 0.1 ? 1.66 / h : 1;
-      inner.scale.setScalar(s);
-      inner.position.y = -box.min.y * s;
-      inner.traverse((c) => {
-        const m = c as Mesh;
-        if (m.isMesh) {
-          m.castShadow = false;
-          m.receiveShadow = false;
-        }
-      });
-      const sharedClips = getLoadedAnimations('player_heroine');
-      const driveClip = sharedClips.find((c) => /^Driving_Loop$/i.test(c.name)) ?? sharedClips.find((c) => /^Sitting_Idle_Loop$/i.test(c.name));
-      if (driveClip) {
-        const mixer = new AnimationMixer(inner);
-        mixer.clipAction(driveClip).play();
-        mixer.update(0.1);
+      if (entry) {
+        entry.actor.dispose();
+        this.parent.remove(entry.root);
       }
-      const root = new Group();
-      root.add(inner);
+      const pool: readonly CastKey[] = ['kai', 'ines', 'theo', 'reef', 'omar', 'ben'];
+      const key = v.isPolice ? 'vega' : pool[slot % pool.length];
+      const actor = new CastActor(key, false, false);
+      actor.play('drive');
+      actor.update(0.1);
+      const root = new Group().add(actor.root);
       this.parent.add(root);
-      entry = { root, isPolice: v.isPolice };
+      entry = { root, actor, isPolice: v.isPolice };
       this.npcDrivers.set(slot, entry);
     }
+    entry.actor.fitSeat(v.archetype.id);
     const isBike = v.archetype.dims.width < 1.1;
     this.driverOffset.set(isBike ? 0 : 0.38, isBike ? 0.22 : 0.16, isBike ? -0.12 : 0.08);
     this.driverOffset.applyQuaternion(v.quaternion).add(v.position);
@@ -345,7 +329,10 @@ export class VehicleRenderer {
   dispose(parent: Group): void {
     for (const c of this.customCars.values()) parent.remove(c.root);
     this.customCars.clear();
-    for (const d of this.npcDrivers.values()) parent.remove(d.root);
+    for (const d of this.npcDrivers.values()) {
+      d.actor.dispose();
+      parent.remove(d.root);
+    }
     this.npcDrivers.clear();
     for (const mesh of this.meshes.values()) {
       parent.remove(mesh);

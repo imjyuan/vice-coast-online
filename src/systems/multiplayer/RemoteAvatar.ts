@@ -1,11 +1,6 @@
 import {
-  AnimationAction,
-  AnimationClip,
-  AnimationMixer,
-  Box3,
   BoxGeometry,
   CanvasTexture,
-  Color,
   Group,
   Mesh,
   MeshStandardMaterial,
@@ -14,19 +9,12 @@ import {
   SRGBColorSpace,
   Vector3,
 } from 'three';
-import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { getLoadedAnimations, getLoadedModel, type ModelAssetKey } from '../../gfx/ModelAssets';
+import { CastActor, type CastMotion } from '../../gfx/CastActor';
+import type { CastKey } from '../../gfx/ModelAssets';
 import type { PlayerNetState } from './protocol';
 
-type RemoteAnimState = 'idle' | 'walk' | 'run' | 'jump' | 'drive' | 'swimIdle' | 'swimFwd' | 'death';
-
-const REMOTE_MODELS: readonly ModelAssetKey[] = [
-  'player_heroine',
-  'npc_street_m',
-  'npc_office_f',
-  'npc_police',
-  'npc_doctor_m',
-  'npc_swimmer_man',
+const REMOTE_MODELS: readonly CastKey[] = [
+  'mira', 'kai', 'ines', 'vega', 'theo', 'reef', 'sol', 'luz', 'nika', 'ben', 'axel', 'omar',
 ];
 
 /**
@@ -42,9 +30,7 @@ export class RemoteAvatar {
   private heading = 0;
   private targetHeading = 0;
 
-  private mixer: AnimationMixer | null = null;
-  private actions: Partial<Record<RemoteAnimState, AnimationAction | null>> = {};
-  private animState: RemoteAnimState = 'idle';
+  private readonly actor: CastActor;
 
   private vehicleGroup: Group | null = null;
   private vehiclePaintMat: MeshStandardMaterial | null = null;
@@ -70,7 +56,8 @@ export class RemoteAvatar {
     this.root.position.copy(this.pos);
     this.root.add(this.charPivot);
 
-    this.buildCharacterMesh(slotIndex);
+    this.actor = new CastActor(REMOTE_MODELS[slotIndex % REMOTE_MODELS.length]);
+    this.charPivot.add(this.actor.root);
 
     // Floating nametag + health bar + crown/bounty badge
     this.tagCanvas = document.createElement('canvas');
@@ -87,52 +74,6 @@ export class RemoteAvatar {
 
     this.redrawTag('');
     parent.add(this.root);
-  }
-
-  private buildCharacterMesh(slotIndex: number): void {
-    const key = REMOTE_MODELS[slotIndex % REMOTE_MODELS.length];
-    const src = getLoadedModel(key) ?? getLoadedModel('player_heroine');
-    if (src) {
-      const inner = cloneSkinned(src) as Group;
-      const box = new Box3().setFromObject(inner);
-      const h = box.max.y - box.min.y;
-      const s = h > 0.1 ? 1.68 / h : 1;
-      inner.scale.setScalar(s);
-      inner.position.y = -box.min.y * s;
-      inner.traverse((o) => {
-        const m = o as Mesh;
-        if (m.isMesh) {
-          m.castShadow = true;
-          m.receiveShadow = false;
-        }
-      });
-      this.charPivot.add(inner);
-
-      const clips = getLoadedAnimations('player_heroine');
-      const find = (re: RegExp): AnimationClip | null => clips.find((c) => re.test(c.name)) ?? null;
-      const mixer = new AnimationMixer(inner);
-      this.mixer = mixer;
-      const bind = (clip: AnimationClip | null) => (clip ? mixer.clipAction(clip) : null);
-      this.actions = {
-        idle: bind(find(/^Idle_Loop$/i) ?? find(/idle/i)),
-        walk: bind(find(/^Walk_Formal_Loop$/i) ?? find(/^Walk_Loop$/i)),
-        run: bind(find(/^Sprint_Loop$/i) ?? find(/jog|run/i)),
-        jump: bind(find(/^Jump_Loop$/i) ?? find(/jump/i)),
-        drive: bind(find(/^Driving_Loop$/i) ?? find(/^Sitting_Idle_Loop$/i)),
-        swimIdle: bind(find(/^Swim_Idle_Loop$/i)),
-        swimFwd: bind(find(/^Swim_Fwd_Loop$/i)),
-        death: bind(find(/^Death01$/i)),
-      };
-      this.actions.idle?.play();
-      return;
-    }
-
-    // Fallback capsule-box avatar if GLB unavailable
-    const mat = new MeshStandardMaterial({ color: new Color(this.state.color || '#35e6ff'), roughness: 0.65 });
-    const body = new Mesh(new BoxGeometry(0.46, 1.68, 0.3), mat);
-    body.position.y = 0.84;
-    body.castShadow = true;
-    this.charPivot.add(body);
   }
 
   private ensureVehicleMesh(arch: string, colorHex: number): void {
@@ -208,27 +149,21 @@ export class RemoteAvatar {
       this.tagSprite.position.y = 2.15;
     }
 
-    // Update skeletal animation
-    if (this.mixer) {
-      let nextAnim: RemoteAnimState = 'idle';
-      if (!s.alive) nextAnim = 'death';
-      else if (s.driving) nextAnim = 'drive';
-      else if (s.swimming) nextAnim = s.speed01 >= 0.15 ? 'swimFwd' : 'swimIdle';
-      else if (s.jumping) nextAnim = 'jump';
-      else if (s.speed01 >= 0.6) nextAnim = 'run';
-      else if (s.speed01 >= 0.08) nextAnim = 'walk';
-
-      if (nextAnim !== this.animState) {
-        const prev = this.actions[this.animState];
-        const next = this.actions[nextAnim] ?? this.actions.idle;
-        if (next) {
-          next.reset().setEffectiveWeight(1).play();
-          if (prev && prev !== next) prev.crossFadeTo(next, 0.15, false);
-        }
-        this.animState = nextAnim;
-      }
-      this.mixer.update(dt);
+    let motion: CastMotion = 'idle';
+    if (s.driving) motion = 'drive';
+    else if (s.alive) {
+      if (s.swimming) motion = s.speed01 >= 0.15 ? 'swimFwd' : 'swimIdle';
+      else if (s.jumping) motion = 'jump';
+      else if (s.speed01 >= 0.6) motion = 'run';
+      else if (s.speed01 >= 0.08) motion = 'walk';
     }
+    const fallen = !s.alive && !s.driving;
+    this.charPivot.rotation.x = fallen ? -Math.PI / 2 : 0;
+    if (fallen) this.charPivot.position.y = 0.15;
+    this.actor.fitSeat(s.driving ? s.vehicleArchetype ?? undefined : undefined);
+    this.actor.hold(s.alive && !s.driving && !s.swimming ? s.weaponId : null);
+    this.actor.play(motion);
+    this.actor.update(dt);
 
     this.redrawTag(badge);
   }
@@ -270,6 +205,7 @@ export class RemoteAvatar {
   }
 
   dispose(): void {
+    this.actor.dispose();
     this.root.parent?.remove(this.root);
     this.tagTex.dispose();
     (this.tagSprite.material as SpriteMaterial).dispose();

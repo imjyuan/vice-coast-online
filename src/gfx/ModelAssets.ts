@@ -4,84 +4,36 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { prepareCarModel } from './CarModel';
 
-export type ModelAssetKey =
-  | 'player'
-  | 'player_rpm'
-  | 'player_xbot'
-  | 'player_heroine'
-  | 'player_custom_female'
-  | 'player_main'
-  | 'lifeguard'
-  | 'umbrella'
-  | 'beach_hotel'
-  | 'beach_villa'
-  | 'cafe_set'
-  | 'scooter'
-  | 'npc_soldier'
-  | 'npc_swimmer_man'
-  | 'npc_police'
-  | 'npc_doctor_m'
-  | 'npc_office_f'
-  | 'npc_street_m'
-  | 'npc_elder_m'
-  | 'npc_obj_beach_f'
-  | 'npc_obj_club_f'
-  | 'npc_obj_office_f'
-  | 'npc_obj_jogger_f'
-  | 'npc_obj_street_m'
-  | 'npc_obj_business_m'
-  | 'npc_obj_swimmer_m'
-  | 'npc_obj_casual_m'
-  | 'npc_obj_gang_m'
-  | 'npc_obj_elder_m'
-  | 'car_ferrari'
-  | 'car_police'
-  | 'car_swat'
-  | 'car_truck_red'
-  | 'car_truck_green'
-  | 'car_truck_yellow'
-  | 'gun_pistol'
-  | 'gun_smg'
-  | 'gun_shotgun'
-  | 'gun_rifle'
-  | 'gun_sniper'
-  | 'decor_chair'
-  | 'decor_boombox'
-  | 'bldg_a'
-  | 'bldg_b'
-  | 'bldg_c'
-  | 'bldg_d';
+export const CAST_PATHS = {
+  mira: './models/cast/mira.glb',
+  sol: './models/cast/sol.glb',
+  luz: './models/cast/luz.glb',
+  ines: './models/cast/ines.glb',
+  nika: './models/cast/nika.glb',
+  kai: './models/cast/kai.glb',
+  theo: './models/cast/theo.glb',
+  reef: './models/cast/reef.glb',
+  ben: './models/cast/ben.glb',
+  axel: './models/cast/axel.glb',
+  omar: './models/cast/omar.glb',
+  vega: './models/cast/vega.glb',
+} as const;
+export type CastKey = keyof typeof CAST_PATHS;
 
-const MODEL_PATHS: Record<ModelAssetKey, string> = {
-  player: './models/player.glb',
-  player_rpm: './models/player_rpm.glb',
-  player_xbot: './models/player_xbot.glb',
-  player_heroine: './models/player_heroine.glb',
-  player_custom_female: './models/player_custom_female.glb',
-  player_main: './models/player_main.glb',
+// Mira has reference-specific proportions. The other eleven actors share Sol's skeleton.
+export const MOTION_BANKS = ['mira', 'sol'] as const;
+export function motionBank(key: CastKey): (typeof MOTION_BANKS)[number] {
+  return key === 'mira' ? 'mira' : 'sol';
+}
+
+const MODEL_PATHS = {
+  ...CAST_PATHS,
   lifeguard: './models/lifeguard.glb',
   umbrella: './models/umbrella.glb',
   beach_hotel: './models/beach_hotel.glb',
   beach_villa: './models/beach_villa.glb',
   cafe_set: './models/cafe_set.glb',
   scooter: './models/scooter.glb',
-  npc_soldier: './models/npc_soldier.glb',
-  npc_swimmer_man: './models/npc_swimmer_man.glb',
-  npc_police: './models/npc_police.glb',
-  npc_doctor_m: './models/npc_doctor_m.glb',
-  npc_office_f: './models/npc_office_f.glb',
-  npc_street_m: './models/npc_street_m.glb',
-  npc_elder_m: './models/npc_elder_m.glb',
-  npc_obj_beach_f: './models/npc_obj_beach_f.glb',
-  npc_obj_club_f: './models/npc_obj_club_f.glb',
-  npc_obj_office_f: './models/npc_obj_office_f.glb',
-  npc_obj_jogger_f: './models/npc_obj_jogger_f.glb',
-  npc_obj_street_m: './models/npc_obj_street_m.glb',
-  npc_obj_business_m: './models/npc_obj_business_m.glb',
-  npc_obj_swimmer_m: './models/npc_obj_swimmer_m.glb',
-  npc_obj_casual_m: './models/npc_obj_casual_m.glb',
-  npc_obj_gang_m: './models/npc_obj_gang_m.glb',
-  npc_obj_elder_m: './models/npc_obj_elder_m.glb',
   car_ferrari: './models/car_ferrari.glb',
   car_police: './models/car_police.glb',
   car_swat: './models/car_swat.glb',
@@ -99,52 +51,46 @@ const MODEL_PATHS: Record<ModelAssetKey, string> = {
   bldg_b: './models/bldg_b.glb',
   bldg_c: './models/bldg_c.glb',
   bldg_d: './models/bldg_d.glb',
-};
+} as const;
+export type ModelAssetKey = keyof typeof MODEL_PATHS;
 
 const loadedModels = new Map<ModelAssetKey, Group>();
 const loadedAnimations = new Map<ModelAssetKey, AnimationClip[]>();
 const mergedCache = new Map<ModelAssetKey, BufferGeometry>();
 
-// PedBuilder only consults these rigs if both active heroes are unavailable.
-const reserveModels = new Set<ModelAssetKey>(['player_main', 'player_xbot', 'player_rpm', 'npc_soldier', 'player']);
-const startupModels = (Object.keys(MODEL_PATHS) as ModelAssetKey[]).filter((key) => !reserveModels.has(key));
+const startupModels = Object.keys(MODEL_PATHS) as ModelAssetKey[];
 
-/** Reports completed model slots, including failed loads handled by procedural fallbacks. */
+/** Reports completed model slots, including unavailable assets. */
 export async function preloadModels(onProgress?: (completed: number, total: number) => void): Promise<void> {
   if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
   const loader = new GLTFLoader();
   const draco = new DRACOLoader();
   draco.setDecoderPath('./draco/');
   loader.setDRACOLoader(draco);
-  const load = async (key: ModelAssetKey): Promise<boolean> => {
-    if (loadedModels.has(key)) return true;
+  const load = async (key: ModelAssetKey): Promise<void> => {
+    if (loadedModels.has(key)) return;
     try {
       const gltf = await loader.loadAsync(MODEL_PATHS[key]);
       gltf.scene.updateMatrixWorld(true);
       const model = key.startsWith('car_') && !gltf.animations.length ? await prepareCarModel(gltf.scene) : gltf.scene;
       loadedModels.set(key, model);
       if (gltf.animations.length) loadedAnimations.set(key, gltf.animations);
-      return true;
     } catch (err) {
       console.warn(`[ModelAssets] failed to load ${MODEL_PATHS[key]}:`, err);
-      return false;
     }
   };
 
   let completed = 0;
   onProgress?.(0, startupModels.length);
   try {
-    // The original heroine is also the shared animation library for peds, drivers and online players.
-    const sharedHero = load('player_heroine');
     await Promise.all(startupModels.map(async (key) => {
-      const success = await (key === 'player_heroine' ? sharedHero : load(key));
-      if (key === 'player_custom_female' && !success && !(await sharedHero)) {
-        if (!(await load('player_main')) && !(await load('player_xbot'))) {
-          if (await load('player_rpm')) await load('npc_soldier');
-          else await load('player');
-        }
-      }
+      await load(key);
       onProgress?.(++completed, startupModels.length);
+    }));
+    // A missing secondary mesh can use Sol, but a missing bank cannot animate its cast.
+    await Promise.all(MOTION_BANKS.map(async (key) => {
+      if (!loadedModels.has(key)) await load(key);
+      if (!loadedAnimations.has(key)) throw new Error('Unable to load motion library: ' + key);
     }));
   } finally {
     draco.dispose();
@@ -157,15 +103,6 @@ export function getLoadedModel(key: ModelAssetKey): Group | null {
 
 export function getLoadedAnimations(key: ModelAssetKey): AnimationClip[] {
   return loadedAnimations.get(key) ?? [];
-}
-
-/** Clones an AnimationClip and rewrites any `mixamorig[:]` prefix to `targetPrefix` for cross-rig playback. */
-export function retargetClipStripPrefix(clip: AnimationClip, targetPrefix = ''): AnimationClip {
-  const cloned = clip.clone();
-  for (const track of cloned.tracks) {
-    track.name = track.name.replace(/^mixamorig:?/, targetPrefix);
-  }
-  return cloned;
 }
 
 /** Clones a loaded GLB scene with shadows enabled for hero placement. */

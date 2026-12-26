@@ -1,6 +1,6 @@
 import type { Game } from '../../core/Game';
 import type { CharacterId } from '../../core/peers';
-import { PED_PALETTES } from '../../gfx/PedBuilder';
+import { PLAYER_CAST } from '../../gfx/PedBuilder';
 import { CHARACTER_IDS, CharactersConfig } from '../../systems/characters/config';
 import { el } from '../dom';
 import './missions.css';
@@ -9,8 +9,7 @@ const W = CharactersConfig.wheel;
 
 /**
  * Hold Q: slow-mo two-portrait picker (WeaponWheel pattern — own input blocker, own
- * slow-mo, mouse X selects, release confirms). Portraits are canvases painted from
- * the character palettes so no art assets are needed.
+ * slow-mo, mouse X selects, release confirms). Portraits are rendered from the same Blender models as the player.
  */
 export class CharacterWheel {
   readonly el: HTMLElement;
@@ -44,25 +43,12 @@ export class CharacterWheel {
     return this.open;
   }
 
-  private portrait(id: CharacterId): HTMLCanvasElement {
-    const p = PED_PALETTES[id];
-    const canvas = el('canvas', 'cw-portrait');
-    canvas.width = 122;
-    canvas.height = 122;
-    const g = canvas.getContext('2d');
-    if (g && p) {
-      const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
-      g.fillStyle = id === 'lucia' ? 'rgba(255,79,163,0.25)' : 'rgba(53,230,255,0.25)';
-      g.fillRect(0, 0, 122, 122);
-      g.fillStyle = hex(p.shirt);
-      g.fillRect(28, 78, 66, 44);
-      g.fillStyle = hex(p.skin);
-      g.fillRect(43, 30, 36, 44);
-      g.fillStyle = hex(p.hair);
-      g.fillRect(41, 22, 40, 16);
-      if (id === 'lucia') g.fillRect(39, 30, 6, 40);
-    }
-    return canvas;
+  private portrait(id: CharacterId): HTMLImageElement {
+    const image = el('img', 'cw-portrait');
+    image.width = image.height = 122;
+    image.alt = CharactersConfig.names[id];
+    image.src = './models/cast/' + PLAYER_CAST[id] + '.webp';
+    return image;
   }
 
   update(): void {
