@@ -1,34 +1,29 @@
+import { SAND_COLUMNS, SHORE_ROWS, SHORE_STEP, DRY_EDGE, WADE_COLUMNS, beachSection } from './Shore';
 import { BufferAttribute, MathUtils, PlaneGeometry, Vector3 } from 'three';
 import { Config } from '../../core/Config';
 import type { GeometryBatch } from '../../gfx/GeometryBatch';
 
-/** Dark, cooler bands of wet sand follow a gently irregular tide line. */
+/** The wet-sand profile and the physics mesh use identical samples. */
 export function beachGeometry(west: number): PlaneGeometry {
   const { x1, z0, z1 } = Config.world.island;
-  const width = x1 - west;
-  const columns = 32;
-  const geo = new PlaneGeometry(width, z1 - z0, columns + 1, 140).rotateX(-Math.PI / 2);
+  const columns = SAND_COLUMNS + WADE_COLUMNS;
+  const geo = new PlaneGeometry(x1 - west, z1 - z0, columns, SHORE_ROWS).rotateX(-Math.PI / 2);
   const uv = geo.getAttribute('uv');
   const pos = geo.getAttribute('position');
-  const normal = geo.getAttribute('normal');
   const colors = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) {
-    const z = pos.getZ(i);
-    // Fold the last column down to the waterline to close the visible gap
-    // below the shore when looking inland while swimming.
-    const column = i % (columns + 2);
-    const x = width * Math.min(column / columns, 1);
-    const y = column > columns ? Config.world.waterLevel - 0.35 : 0;
-    pos.setXYZ(i, x - width / 2, y, z);
-    if (column > columns) normal.setXYZ(i, 1, 0, 0);
-    const variation = 0.98 + 0.045 * Math.cos(z * 0.17 + x * 0.47) * Math.sin(z * 0.39 - x * 0.36);
-    const tide = width - x + 0.84 * Math.sin(z * 0.18) + 0.47 * Math.cos(z * 0.43);
-    const wet = 1 - MathUtils.smoothstep(tide, 0, 7);
-    colors[i * 3] = variation * (1 - wet * 0.46);
-    colors[i * 3 + 1] = variation * (1 - wet * 0.42);
-    colors[i * 3 + 2] = variation * (1 - wet * 0.29);
-    uv.setXY(i, (x - y) / 7, z / 7);
+  for (let j = 0; j <= SHORE_ROWS; j++) {
+    const z = z0 + j * SHORE_STEP, profile = beachSection(z);
+    for (let col = 0; col <= columns; col++) {
+      const i = j * (columns + 1) + col;
+      const [x, y] = col < SAND_COLUMNS ? [west + (DRY_EDGE - west) * col / SAND_COLUMNS, 0] : profile[col - SAND_COLUMNS];
+      pos.setXYZ(i, x - (west + x1) * .5, y, z);
+      const variation = .994 + .052 * Math.cos(z * .07 + x * .47) * Math.sin(z * .351 - x * .146);
+      const wet = 1 - MathUtils.smoothstep(profile[3][0] - x, -.61, 6.74);
+      colors.set([variation * (1 - wet * .38), variation * (1 - wet * .39), variation * (1 - wet * .31)], i * 3);
+      uv.setXY(i, (x - west - y) / 7, z / 7);
+    }
   }
+  geo.computeVertexNormals();
   geo.setAttribute('color', new BufferAttribute(colors, 3));
   return geo;
 }

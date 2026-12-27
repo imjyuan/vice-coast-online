@@ -8,7 +8,7 @@ import type { MissionDef } from './types';
 
 const story = STORY_BY_ID.get('m1')!;
 
-/** 1 — 重获自由：在罪恶海滩与杰森会合，驾驶跑车前往安全屋。 */
+/** 1 — 重获自由：在罪恶海滩与凯会合，驾驶跑车前往安全屋。 */
 export const m1: MissionDef = {
   id: story.id,
   name: story.name,
@@ -17,21 +17,21 @@ export const m1: MissionDef = {
   unlockedAfter: story.unlockedAfter,
   reward: story.reward,
   repeatable: false,
-  build() {
+  build(attempt) {
     let car: IVehicle | null = null;
     const beachStart = { x: 896, y: 0.1, z: 32 };
     const safehouse = doorFront('safehouse', 8);
     return [
       action((ctx) => {
-        if (ctx.game.systems.has('player')) {
+        if (!ctx.restoring && ctx.game.systems.has('player')) {
           ctx.game.player.teleport(beachStart, -Math.PI / 2);
         }
         const spot = parkingNear(ctx.game, { x: 863, y: 0, z: 32 }, 40);
         car = spawnVehicle(ctx, 'muscle', spot.pos, spot.heading, { color: 0x1f2a44, persistent: true });
       }),
       withCompanion(),
-      cutscene(sceneOrbit('m1_gate', beachStart, dialogue('m1_gate'))),
-      enterVehicle(() => car, '上车前往 ~y~杰森的肌肉车~y~'),
+      ...(attempt.restoring ? [] : [cutscene(sceneOrbit('m1_gate', beachStart, dialogue('m1_gate')))]),
+      enterVehicle(() => car, '找到 ~y~凯的肌肉车~y~，靠近按 F 上车'),
       goto(safehouse, 7, '驾驶前往 ~y~海滨安全屋~y~', { vehicle: () => car, blip: 'safehouse' }),
       action((ctx) => {
         if (ctx.game.systems.has('player') && ctx.game.player.isMounted) ctx.game.vehicles?.exitCurrent();

@@ -53,14 +53,12 @@ export class CityMaterials {
       });
     this.walls = windowMat(this.concreteWindows, 0.9, 0.0);
     this.deco = windowMat(this.decoWindows, 0.85, 0.0);
-    this.glass = windowMat(this.glassWindows, 0.35, 0.6);
+    this.glass = windowMat(this.glassWindows, 0.39, 0.31);
 
     this.flat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.0 });
     this.concrete = textured(concreteTexture(), 0.95);
-    // Lot slabs sit 4 cm above the ground plane; offset them so distant slabs never z-fight.
-    this.concrete.polygonOffset = true;
-    this.concrete.polygonOffsetFactor = -1;
-    this.concrete.polygonOffsetUnits = -1;
+    // Both the ground and the 4 cm lot slabs use this material. A slope-based
+    // depth offset hides flush lawn and mosaic details in high / distant views.
     this.grass = textured(grassTexture(), 1.0);
     this.sand = textured(sandTexture(), 1.0);
     this.planks = textured(plankTexture(), 0.9);

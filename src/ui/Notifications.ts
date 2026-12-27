@@ -33,7 +33,7 @@ export class Notifications implements UiComponent {
         if (Math.abs(e.delta) < N.moneyThreshold) return;
         this.post(humaniseReason(e.reason), 'money', e.delta);
       }),
-      game.events.on('save:saved', () => this.post('游戏进度已保存', 'info')),
+      game.events.on('save:saved', ({ slot }) => this.post(slot === 'roam' ? '漫游进度已保存' : '游戏进度已保存', 'info')),
     );
   }
 

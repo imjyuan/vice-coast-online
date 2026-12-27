@@ -1,3 +1,8 @@
+import { buildHotelDecks } from './city/HotelDecks';
+import { TideGardens } from './city/TideGardens';
+import { Sailboats } from './city/Sailboats';
+import { SouthHarbour } from './city/SouthHarbour';
+import { MarinaVilla } from './city/Marina';
 import { Group, type Mesh } from 'three';
 import { Config } from '../core/Config';
 import type { Game } from '../core/Game';
@@ -13,15 +18,29 @@ import { buildSpecialAreas } from './city/SpecialAreas';
 import { createStaticEntities, type StaticEntities } from './city/StaticEntities';
 import type { Districts } from './Districts';
 import type { Landmarks } from './Landmarks';
+import { Storefronts } from './city/Storefronts';
 import { PierWheel } from './city/PierWheel';
 import { Props } from './Props';
 import { RoadGraph } from './RoadGraph';
 import { buildRoadGraph } from './RoadGraphBuilder';
 import { ROAD_LINES } from './roadNetwork';
+import type { BuildingRecord } from '../gfx/BuildingBuilder';
+import { createPlaces, type Place } from './Places';
+import { SilverGulls } from './city/SilverGulls';
+import { NorthLight } from './city/NorthLight';
 import { Water } from './Water';
 
 export interface CityBuild {
   roadGraph: RoadGraph;
+  places: readonly Place[];
+  buildings: readonly BuildingRecord[];
+  villa: MarinaVilla;
+  harbour: SouthHarbour;
+  beacon: NorthLight;
+  gulls: SilverGulls;
+  fleet: Sailboats;
+  gardens: TideGardens;
+  fronts: Storefronts;
   materials: CityMaterials;
   entities: StaticEntities;
   water: Water;
@@ -72,6 +91,7 @@ export function generateCity(game: Game, districts: Districts, landmarks: Landma
   const roadGraph = buildRoadGraph(ROAD_LINES);
   const ground = buildGround({ physics, materials, districts, entities, parent: root });
   const water = new Water(physics, game.events, entities, root, game.world.dayNight.weather);
+  water.coatSand(materials.sand);
   const batches = new ChunkBatches();
   const props = new Props(materials, physics, entities, rng.fork('props'));
 
@@ -80,12 +100,25 @@ export function generateCity(game: Game, districts: Districts, landmarks: Landma
   const marks = buildLandmarks({ landmarks, batches, physics, entities, signs, materials, parent: root, props, rng: rng.fork('landmarks') });
   const special = buildSpecialAreas({ batches, physics, entities, props, rng: rng.fork('special'), materials, parent: root, graph: roadGraph });
 
+  const places = createPlaces(blocks.records, special.records, landmarks.list);
+  buildHotelDecks({batches, physics, entities}, props, places);
+  const harbour = new SouthHarbour({ parent: root, physics, batches, entities });
+  const beacon = new NorthLight(root,physics,entities);
   const wheel = new PierWheel(root, physics, entities);
   const built = batches.build(root, materials);
-  const propMeshes = props.build(root);
+  const propMeshes = props.build(root, places);
   const meshes = [...ground.meshes, ...roads.meshes, ...built.meshes, ...propMeshes, ...special.meshes, marks.signMesh];
   return {
     roadGraph,
+    places,
+    buildings: [...blocks.records, ...special.records],
+    villa: new MarinaVilla(root),
+    harbour,
+    beacon,
+    gulls: new SilverGulls(root),
+    fleet: new Sailboats({ parent: root, entities, physics }),
+    gardens: new TideGardens(root, physics, entities),
+    fronts: new Storefronts(root, places),
     materials,
     entities,
     water,
@@ -95,7 +128,7 @@ export function generateCity(game: Game, districts: Districts, landmarks: Landma
     root,
     meshes,
     stats: {
-      buildings: blocks.buildings + special.buildings + landmarks.list.length,
+      buildings: places.length,
       triangles: built.triangles + roads.triangles,
       meshes: meshes.length + water.group.children.length,
       chunks: batches.chunkCount,

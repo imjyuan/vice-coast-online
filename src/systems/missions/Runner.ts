@@ -25,6 +25,7 @@ export class MissionRun implements MissionContext {
     readonly game: Game,
     readonly def: MissionDef,
     fast = false,
+    readonly restoring = false,
   ) {
     this.missionId = def.id;
     this.reward = def.reward;

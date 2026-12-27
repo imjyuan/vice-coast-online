@@ -1,5 +1,9 @@
+import { paintBeach, paintWater } from './CoastChart';
+import { BEACON } from '../world/city/BeaconSite';
+import type { BuildingRecord } from '../gfx/BuildingBuilder';
 import { Config } from '../core/Config';
 import { DISTRICTS, type Rect } from '../data/districts';
+import { SLIP, YACHT } from '../world/city/Moorings';
 import type { LandmarkDef } from '../data/landmarks';
 import type { RoadGraph } from '../world/RoadGraph';
 import { UiConfig } from '../systems/ui/config';
@@ -15,7 +19,7 @@ export class MapLayer {
   readonly halfExtent: number;
   readonly size: number;
 
-  constructor(graph: RoadGraph, landmarks: readonly LandmarkDef[]) {
+  constructor(graph: RoadGraph, landmarks: readonly LandmarkDef[], buildings: readonly BuildingRecord[] = []) {
     this.pxPerMeter = UiConfig.map.staticPxPerMeter;
     this.halfExtent = UiConfig.map.halfExtent;
     this.size = Math.ceil(this.halfExtent * 2 * this.pxPerMeter);
@@ -25,6 +29,12 @@ export class MapLayer {
     const ctx = this.canvas.getContext('2d');
     if (!ctx) throw new Error('2d canvas unavailable for the map layer');
     this.paint(ctx, graph, landmarks);
+    // Match the true footprint of the 145 generated addresses at all zoom levels.
+    ctx.fillStyle = '#53656756';
+    for (const b of buildings) {
+      ctx.fillRect(this.toLayer(b.x - b.w / 2), this.toLayer(b.z - b.d / 2), b.w * this.pxPerMeter, b.d * this.pxPerMeter);
+    }
+    this.fillRect(ctx, {x0: 824.6, x1: 843.5, z0: 41.5, z1: 58.5});
   }
 
   /** Layer-space x for a world x (same for z → y). */
@@ -38,6 +48,10 @@ export class MapLayer {
     ctx.fillStyle = c.water;
     ctx.fillRect(0, 0, this.size, this.size);
 
+    ctx.save();
+    ctx.setTransform(s,0,0,s,this.toLayer(0),this.toLayer(0));
+    paintWater(ctx);
+    ctx.restore();
     ctx.fillStyle = c.land;
     for (const r of [Config.world.mainland, Config.world.island, Config.world.swamp]) this.fillRect(ctx, r);
 
@@ -47,12 +61,24 @@ export class MapLayer {
     }
 
     // The beach, boardwalk and pier double as orientation marks near the spawn point.
-    ctx.fillStyle = '#eed6a3';
-    this.fillRect(ctx, { x0: 878, x1: 940, z0: -420, z1: 420 });
+    ctx.save();
+    ctx.setTransform(s,0,0,s,this.toLayer(0),this.toLayer(0));
+    paintBeach(ctx);
+    ctx.restore();
     ctx.fillStyle = '#b98864';
     this.fillRect(ctx, { x0: 870, x1: 878, z0: -410, z1: 410 });
     this.fillRect(ctx, { x0: 878, x1: 985, z0: -4.5, z1: 4.5 });
     this.fillRect(ctx, { x0: 951, x1: 971, z0: -20, z1: -4.5 });
+    this.fillRect(ctx, { x0: SLIP.start - 3.75, x1: SLIP.end, z0: SLIP.z - SLIP.half, z1: SLIP.z + SLIP.half });
+    this.fillRect(ctx,{x0:BEACON.bridge,x1:BEACON.x,z0:BEACON.z-2.25,z1:BEACON.z+2.25});
+    for (const [r,c] of [[14,'#8b9090'],[12,'#e4d5b7'],[5,'#d84933'],[2,'#fff2ce']] as const) {
+      ctx.fillStyle=c;
+      ctx.beginPath();
+      ctx.arc(this.toLayer(BEACON.x),this.toLayer(BEACON.z),r*s,0,Math.PI*2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#f9f3df';
+    this.fillRect(ctx, { x0: YACHT.x - 8.1, x1: YACHT.x + 7.56, z0: YACHT.z - 2.36, z1: YACHT.z + 2.36 });
     ctx.fillStyle = '#ef674d';
     ctx.beginPath();
     ctx.arc(this.toLayer(961), this.toLayer(-12), 6 * s, 0, Math.PI * 2);

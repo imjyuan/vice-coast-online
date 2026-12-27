@@ -13,6 +13,7 @@ import {
   type Object3D,
   type Texture,
 } from 'three';
+import type { Collider } from '@dimforge/rapier3d-compat';
 import type { InteriorBuildContext } from '../../world/interiors/Interiors';
 import { Groups } from '../../physics/Physics';
 import { SlotScreen, limitSignTexture, signTexture } from './textures';
@@ -22,6 +23,7 @@ import { SlotScreen, limitSignTexture, signTexture } from './textures';
  * group in local coordinates and registers world-space colliders through the context.
  */
 export class PropKit {
+  private readonly solids: Collider[] = [];
   private readonly geometries: BufferGeometry[] = [];
   private readonly materials: Material[] = [];
   private readonly textures: Texture[] = [];
@@ -42,14 +44,14 @@ export class PropKit {
   constructor(private readonly ctx: InteriorBuildContext) {}
 
   std(color: number, roughness: number, metalness = 0, map?: Texture): MeshStandardMaterial {
-    const m = new MeshStandardMaterial({ color, roughness, metalness, map });
+    const m = new MeshStandardMaterial({ color, roughness, metalness, map: map ?? null });
     this.materials.push(m);
     if (map) this.textures.push(map);
     return m;
   }
 
   emissive(color: number, intensity = 1, map?: Texture): MeshStandardMaterial {
-    const m = new MeshStandardMaterial({ color: 0x000000, emissive: color, emissiveIntensity: intensity, emissiveMap: map, roughness: 1 });
+    const m = new MeshStandardMaterial({ color: 0x000000, emissive: color, emissiveIntensity: intensity, emissiveMap: map ?? null, roughness: 1 });
     this.materials.push(m);
     if (map) this.textures.push(map);
     return m;
@@ -91,7 +93,7 @@ export class PropKit {
       pz += node.position.z;
       node = node.parent;
     }
-    this.ctx.physics.addStaticCuboid(this.ctx.toWorld({ x: px, y: py, z: pz }), { x: hx, y: hy, z: hz }, { groups: Groups.STATIC });
+    this.solids.push(this.ctx.physics.addStaticCuboid(this.ctx.toWorld({ x: px, y: py, z: pz }), { x: hx, y: hy, z: hz }, { groups: Groups.STATIC }));
   }
 
   cylinder(parent: Object3D, rTop: number, rBottom: number, h: number, material: Material, x: number, y: number, z: number, segments = 16): Mesh {
@@ -110,6 +112,8 @@ export class PropKit {
   }
 
   dispose(): void {
+    for (const body of this.solids) this.ctx.physics.removeCollider(body);
+    this.solids.length = 0;
     for (const g of this.geometries) g.dispose();
     for (const m of this.materials) m.dispose();
     for (const t of this.textures) t.dispose();

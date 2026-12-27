@@ -17,7 +17,9 @@ import {
 } from 'three';
 import type { V3 } from '../../core/entities';
 import { Groups } from '../../physics/Physics';
-import type { InteriorBuildContext } from './Interiors';
+import type { InteriorBuildContext, FloorMap, Facility } from './Interiors';
+import { RoomArt } from './RoomArt';
+import { vista } from './RoomShell';
 
 /**
  * Shared primitives for the store interiors. Every store is built inside the
@@ -63,17 +65,31 @@ export function storeOffset(slot: number): number {
 }
 
 export class StoreKit {
+  readonly art: RoomArt;
+  readonly facilities: Facility[] = [];
   private readonly materials = new Map<string, Material>();
   private readonly geometries = new Map<string, BufferGeometry>();
   private readonly textures: CanvasTexture[] = [];
   private readonly lights: PointLight[] = [];
   private readonly colliders: Collider[] = [];
+  private readonly obstacles: { x: number; z: number; w: number; d: number }[] = [];
+
+  floorMap(room: { w: number; d: number }, layout: StoreLayout): FloorMap {
+    this.art.finish();
+    const service = layout.bed ?? layout.counter;
+    return { ox: this.ox, oz: 0, width: room.w, depth: room.d, obstacles: [...this.obstacles, ...this.art.footprints],
+      facilities: this.facilities,
+      points: [...this.facilities, { x: service.x - this.ox, z: service.z, action: layout.bed ? 'rest' : 'talk' }] };
+  }
   private readonly tmp = new Vector3();
 
   constructor(
     private readonly ctx: InteriorBuildContext,
     readonly ox: number,
-  ) {}
+  ) {
+    const seed = Math.abs(ox);
+    this.art = new RoomArt(ctx, seed, seed / STORE_SLOT_SPACING, ox);
+  }
 
   /** Root-local point for this store: offsets x, passes y/z through. */
   p(x: number, y: number, z: number): V3 {
@@ -150,6 +166,7 @@ export class StoreKit {
     const hw = (quarter ? d : w) / 2;
     const hd = (quarter ? w : d) / 2;
     const o = this.ctx.origin;
+    if (y < 1.5 && y + h > .08) this.obstacles.push({ x, z, w: hw * 2, d: hd * 2 });
     this.tmp.set(o.x + x + this.ox, o.y + y + h / 2, o.z + z);
     this.colliders.push(this.ctx.physics.addStaticCuboid(this.tmp, { x: hw, y: h / 2, z: hd }, { groups: Groups.STATIC }));
   }
@@ -179,11 +196,11 @@ export class StoreKit {
       c.textBaseline = 'middle';
       const titleSize = Math.min(canvas.height * 0.5, 110);
       c.font = `900 ${titleSize}px system-ui, sans-serif`;
-      c.fillText(title, canvas.width / 2, sub ? canvas.height * 0.4 : canvas.height / 2);
+      c.fillText(title, canvas.width / 2, sub ? canvas.height * 0.4 : canvas.height / 2, canvas.width - 40);
       if (sub) {
         c.fillStyle = '#f5f5ff';
         c.font = `600 ${Math.min(canvas.height * 0.22, 44)}px system-ui, sans-serif`;
-        c.fillText(sub, canvas.width / 2, canvas.height * 0.78);
+        c.fillText(sub, canvas.width / 2, canvas.height * 0.78, canvas.width - 38);
       }
     }
     const tex = new CanvasTexture(canvas);
@@ -199,14 +216,22 @@ export class StoreKit {
     return mesh;
   }
 
-  /** Floor, ceiling and four walls with a door gap centred on the +Z wall. */
-  room(parent: Group, spec: RoomSpec): void {
+  /** Floor, ceiling and four walls. A closed visual door and a real
+   * threshold collider keep the room sealed throughout an exit fade. */
+  room(parent: Group, spec: RoomSpec, timber = false, seaside = false): void {
     const { w, d, h } = spec;
     const t = 0.3;
-    this.box(parent, w, 0.1, d, this.std(spec.floor, 0.9), 0, -0.1, 0, {
-      collide: true,
-      shadow: false,
-    });
+    const a = this.art;
+    a.floor(0, w, d, timber);
+    for (const side of [-1, 1]) {
+      a.wall(0, h - .142, side * (d / 2 - .084), w, .232, .169, spec.accent);
+      a.wall(side * (w / 2 - .084), h - .142, 0, .169, .232, d, spec.accent);
+      a.glow.addBox(0, h - .253, side * (d / 2 - .133), w, .038, .085, 0xffd99f);
+      a.glow.addBox(side * (w / 2 - .133), h - .253, 0, .085, .038, d, 0xffd99f);
+      a.wall(side * (w / 2 - .023), .116, 0, .065, .232, d, 0x4a2b28);
+      a.prop('BellSconce', side * (w * .29), d / 2 - .132, Math.PI, 1.982);
+      for (const z of [-1, 1]) a.prop('PaperGlobe', side * w * .237, d * .256 * z, 0, h - .746, .704);
+    }
     // Thick safety floor collider underneath so player/peds can never tunnel through into the void.
     this.collider(w + 4, 1.0, d + 4, 0, -1.05, 0);
     this.box(parent, w, 0.1, d, this.std(spec.ceiling, 1), 0, h, 0, {
@@ -217,7 +242,15 @@ export class StoreKit {
     this.box(parent, w + t * 2, h, t, wall, 0, 0, -d / 2 - t / 2, {
       collide: true,
     });
-    this.box(parent, t, h, d, wall, -w / 2 - t / 2, 0, 0, { collide: true });
+    if (seaside && this.ctx.place) {
+      const edge = -w / 2, width = 4.16;
+      this.collider(t, h, d, edge - t / 2, 0, 0);
+      const length = (d - width) / 2;
+      for (const s of [-1, 1]) a.wall(edge - t / 2, h / 2, (d - length) * .5 * s, t, h, length, spec.wall);
+      a.wall(edge - t / 2, .43, 0, t, .86, width, spec.accent);
+      a.wall(edge - t / 2, (h + 3.72) / 2, 0, t, h - 3.72, width, spec.wall);
+      vista(a, this.ctx.place, edge, 0, width, -1);
+    } else this.box(parent, t, h, d, wall, -w / 2 - t / 2, 0, 0, { collide: true });
     this.box(parent, t, h, d, wall, w / 2 + t / 2, 0, 0, { collide: true });
     // Front wall (+Z) split around a 2.4 m door.
     const door = 2.4;
@@ -229,6 +262,9 @@ export class StoreKit {
     this.box(parent, door + 0.4, h - 2.6, t, wall, 0, 2.6, d / 2 + t / 2, {
       collide: true,
     });
+    this.box(parent, door, 2.6, t, this.std(0x16343d), 0, 0, d / 2 + t / 2, { collide: true });
+    for (const s of [-1, 1]) a.prop('ShopDoor', .588 * s, d / 2 - .043, Math.PI, .03, .996, false);
+    a.label(0, 2.649, d / 2 - .141, 2.39, '出口   EXIT', Math.PI);
     // Door frame + exit mat so the player can see where the trigger is.
     const accent = this.std(spec.accent, 0.5, 0.3);
     this.box(parent, 0.12, 2.6, t + 0.05, accent, -door / 2, 0, d / 2 + t / 2);
@@ -243,6 +279,7 @@ export class StoreKit {
   }
 
   dispose(): void {
+    this.art.dispose();
     for (const m of this.materials.values()) m.dispose();
     for (const g of this.geometries.values()) g.dispose();
     for (const t of this.textures) t.dispose();

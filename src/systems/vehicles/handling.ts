@@ -24,13 +24,16 @@ export function stepHandling(s: HandlingState, a: VehicleArchetype, c: VehicleCo
   const speed = Math.abs(vf);
 
   if (grounded) {
-    if (c.throttle > 0 && vf > -H.brakeToReverseSpeed) {
+    if (c.throttle > 0 && vf < -H.brakeToReverseSpeed) {
+      // Pressing forward while backing up should brake before changing gear.
+      vf = Math.min(0, vf + c.throttle * a.brake * dt);
+    } else if (c.throttle > 0) {
       const ratio = Math.min(1, speed / a.topSpeed);
       vf += c.throttle * a.engineAccel * (1 - H.topSpeedFalloff * ratio * ratio) * dt;
     }
     if (c.brake > 0) {
-      if (vf > H.brakeToReverseSpeed) {
-        vf = Math.max(0, vf - c.brake * a.brake * dt);
+      if (vf > H.brakeToReverseSpeed || c.handbrake) {
+        vf = approachZero(vf, c.brake * a.brake * dt);
       } else {
         const ratio = Math.min(1, speed / a.reverseSpeed);
         vf = Math.max(-a.reverseSpeed, vf - c.brake * a.engineAccel * 1.15 * (1 - 0.55 * ratio * ratio) * dt);

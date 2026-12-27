@@ -6,6 +6,7 @@ import './title-screen.css';
 
 export interface TitleActions {
   newGame(): void;
+  roam(): void;
   continueGame(): void;
   onlineMode(): void;
 }
@@ -15,6 +16,7 @@ export class TitleScreen implements UiComponent {
   visible = false;
   private readonly nav = new MenuNav();
   private readonly continueButton: HTMLButtonElement;
+  private readonly roamButton: HTMLButtonElement;
 
   constructor(private readonly game: Game, actions: TitleActions) {
     this.el.hidden = true;
@@ -29,14 +31,16 @@ export class TitleScreen implements UiComponent {
       buttons.append(item);
       return item;
     };
-    this.continueButton = button('继续游戏', () => actions.continueGame());
+    this.continueButton = button('继续剧情', () => actions.continueGame());
     const newGame = button('开始新游戏', () => actions.newGame());
+    this.roamButton = button('自由漫游', () => actions.roam());
+    this.roamButton.classList.add('title-roam');
     const online = button('在线联机模式', () => actions.onlineMode());
-    this.nav.setItems([this.continueButton, newGame, online]);
+    this.nav.setItems([this.continueButton, newGame, this.roamButton, online]);
     this.nav.onMove = () => game.audio.play('ui.blip', { volume: 0.5 });
 
     const footer = el('div', 'title-footer');
-    for (const [key, label] of [['WASD','移动'],['F','上 / 下车'],['M','地图'],['O','联机大厅'],['T','聊天'],['Esc','暂停与设置']]) {
+    for (const [key, label] of [['WASD','移动'],['E','进门 / 互动'],['J','漫游手册'],['I','室内电梯'],['K','拍照'],['F','驾车 / 骑行'],['M','地图搜索'],['O','联机大厅'],['Esc','暂停与设置']]) {
       const shortcut = el('span');
       shortcut.append(el('kbd', undefined, key), label);
       footer.append(shortcut);
@@ -47,10 +51,12 @@ export class TitleScreen implements UiComponent {
   show(): void {
     if (this.visible) return;
     this.visible = true;
-    const hasSave = this.game.save.hasSave();
+    const hasSave = this.game.save.hasSave('main');
+    const roaming = this.game.save.hasSave('roam');
+    this.roamButton.firstElementChild!.textContent = roaming ? '继续漫游' : '自由漫游';
     this.continueButton.disabled = this.continueButton.hidden = !hasSave;
     setVisible(this.el, true);
-    this.nav.select(hasSave ? 0 : 1, false);
+    this.nav.select(hasSave ? 0 : roaming ? 2 : 1, false);
     if (this.game.systems.has('camera')) {
       this.game.camera.cinematic.coast(matchMedia('(prefers-reduced-motion: reduce)').matches);
     }

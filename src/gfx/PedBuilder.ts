@@ -32,6 +32,7 @@ export interface PedPose {
   driving?: boolean;
   /** Seated passenger pose inside a vehicle (optional). */
   sitting?: boolean;
+  gesture?: 'welcome' | 'dance' | 'lounge' | 'paddle' | 'pass' | 'drive' | 'run' | 'walk' | 'idle';
   /** Steering wheel input -1..1 while driving (optional). */
   steer?: number;
   /** Swimming in water (optional). */
@@ -79,7 +80,8 @@ export function setPedCharacter(rig: PedRig, id: CharacterId): void {
 }
 
 function playerMotion(pose: PedPose, current: CastMotion): CastMotion {
-  if (pose.driving) return 'drive';
+  if (pose.driving) return pose.vehicleArchetype === 'scooter' ? 'ride' : 'drive';
+  if (pose.gesture) return pose.gesture;
   if (pose.sitting) return 'sit';
   if (pose.swimming) return pose.speed01 >= 0.12 ? 'swimFwd' : 'swimIdle';
   if (pose.handsUp) return 'handsUp';
@@ -97,7 +99,7 @@ export function animatePed(rig: PedRig, pose: PedPose, dt = 0): void {
   const motion = playerMotion(pose, actor.state);
   const seated = pose.driving || pose.sitting;
   actor.fitSeat(seated ? pose.vehicleArchetype : undefined);
-  actor.hold(seated || pose.swimming || pose.fallen > 0 || pose.handsUp ? null : pose.weaponId);
+  actor.hold(seated || pose.gesture || pose.swimming || pose.fallen > 0 || pose.handsUp ? null : pose.weaponId);
   actor.play(motion, pose.aiming);
   // Match contact timing to the authored stride at normal movement speed.
   const rate = pose.swimming ? 0.85 + 0.55 * pose.speed01
@@ -105,6 +107,6 @@ export function animatePed(rig: PedRig, pose: PedPose, dt = 0): void {
     : motion === 'walk' ? Math.min(1.42, Math.max(0.6, pose.speed01 * 7 / 1.36))
     : 1;
   actor.update(dt * rate, pose.steer);
-  rig.root.rotation.x = -pose.fallen * (Math.PI / 2);
+  if (!pose.driving && !pose.sitting) rig.root.rotation.x = -pose.fallen * (Math.PI / 2);
   if (pose.fallen > 0) rig.root.position.y += pose.fallen * 0.15;
 }

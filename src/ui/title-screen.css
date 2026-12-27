@@ -89,6 +89,9 @@
 }
 .title-footer span { display: inline-flex; align-items: center; gap: .6em }
 .title-footer kbd { border-color: #fff8; background: #16112c70 }
+@media(max-width: 1110px) {
+  .title-footer span:nth-child(n+7) { display: none }
+}
 @media(max-width: 760px) {
   .title-footer span:nth-child(n+4) { display: none }
   .title-footer { font-size: 12px }

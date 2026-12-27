@@ -83,7 +83,30 @@ const vanDims: VehicleDims = {
 
 const CIVILIAN_PALETTE = [0xd8d8dc, 0x1f1f24, 0x8c1c2c, 0x243a7a, 0x4a4f57, 0xe8e2d0, 0x2f6b4f, 0x7a2f8f, 0xc7621e, 0x9aa5b1];
 
+// Keep the chassis upright in Rapier. Both renderers bank the scooter and
+// rider about the tyre contact patch, with no lean when stopped.
+export function scooterLean(steer = 0, forwardSpeed = 0): number {
+  return Math.max(-.37, Math.min(.37, steer * .74)) * Math.min(1, Math.max(0, forwardSpeed) / 9.5);
+}
+
+export const SCOOTER_STANDS = [
+  { x: 904.5, z: 30, heading: -.35, color: 0xf77852, name: '沙滩租车点' },
+  { x: 848, z: 56, heading: 1.4, color: 0x35b9a0, name: '海滨大道租车点' },
+] as const;
+
 export const VEHICLES: Record<VehicleArchetypeId, VehicleArchetype> = {
+  scooter: {
+    id: 'scooter', name: '棕榈踏板车',
+    dims: {
+      length: 1.84, width: .76, height: 1.49, clearance: .225, bodyTop: .844,
+      cabinLength: 0, cabinOffset: -.12, wheelRadius: .246, wheelWidth: .15,
+      wheelbase: 1.142, track: 0, bed: false,
+    },
+    mass: 213, engineAccel: 8.2, topSpeed: 24, brake: 12.1, reverseSpeed: 4.2,
+    maxSteerRate: 2.85, grip: 1, handbrakeGrip: .27, health: 460,
+    palette: [0xf77852, 0x35b9a0, 0xffc145, 0xf6e5cb, 0x5086aa],
+    seats: 1, chopValue: 0, hornSound: 'vehicle.horn',
+  },
   sedan: {
     id: 'sedan',
     name: 'Sedan',
@@ -308,7 +331,7 @@ export function isVehicleArchetypeId(id: string): id is VehicleArchetypeId {
 
 /** Relative archetype weights for parked and traffic cars per district. */
 export const DISTRICT_VEHICLE_MIX: Record<string, Partial<Record<VehicleArchetypeId, number>>> = {
-  viceBeach: { sports: 0.32, muscle: 0.16, sedan: 0.24, suv: 0.1, taxi: 0.18 },
+  viceBeach: { sports: .235, muscle: .14, sedan: .265, suv: .142, taxi: .087, pickup: .078, van: .053 },
   downtown: { sedan: 0.38, taxi: 0.26, suv: 0.14, sports: 0.1, van: 0.12 },
   littleHabana: { sedan: 0.38, pickup: 0.2, van: 0.14, muscle: 0.12, taxi: 0.16 },
   portGellhorn: { pickup: 0.36, van: 0.2, sedan: 0.26, suv: 0.18 },

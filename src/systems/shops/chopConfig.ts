@@ -8,5 +8,5 @@ export const ChopShopConfig = {
   /** Seconds of black while the car is "processed". */
   holdSeconds: 0.8,
   /** Archetypes that never appear as the daily wanted car. */
-  excluded: ['police', 'swat'] as readonly string[],
+  excluded: ['police', 'swat', 'scooter'] as readonly string[],
 } as const;

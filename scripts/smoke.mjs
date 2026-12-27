@@ -44,7 +44,7 @@ async function launchBrowser(extraArgs) {
     '--ignore-gpu-blocklist',
     '--enable-webgl',
     '--enable-unsafe-webgpu',
-    '--use-angle=metal',
+    ...(process.platform === 'darwin' ? ['--use-angle=metal'] : []),
     '--enable-features=Vulkan',
     '--disable-gpu-driver-bug-workarounds',
     '--autoplay-policy=no-user-gesture-required',
@@ -52,7 +52,7 @@ async function launchBrowser(extraArgs) {
     ...extraArgs,
   ];
   // `channel: 'chromium'` selects the new headless mode (full Chromium) instead of headless-shell.
-  return chromium.launch({ headless: true, channel: 'chromium', args });
+  return chromium.launch({ headless: true, channel: 'chromium', executablePath: process.env.CHROME_PATH, args });
 }
 
 async function webglAvailable(browser) {

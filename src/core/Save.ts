@@ -21,6 +21,7 @@ export class Save {
   static readonly VERSION = 1;
   static readonly KEY_PREFIX = 'leonida.save.';
 
+  activeSlot: 'main' | 'roam' = 'main';
   private readonly registry = new Map<string, Serializable>();
 
   constructor(
@@ -40,7 +41,7 @@ export class Save {
     return `${Save.KEY_PREFIX}${slot}`;
   }
 
-  hasSave(slot = 'main'): boolean {
+  hasSave(slot: string = this.activeSlot): boolean {
     try {
       return localStorage.getItem(this.key(slot)) !== null;
     } catch {
@@ -48,7 +49,7 @@ export class Save {
     }
   }
 
-  save(slot = 'main'): boolean {
+  save(slot: string = this.activeSlot): boolean {
     const file: SaveFile = { version: Save.VERSION, savedAt: Date.now(), time: this.time.serialize(), systems: {} };
     for (const [id, target] of this.registry) {
       if (!target.serialize) continue;
@@ -68,7 +69,7 @@ export class Save {
     return true;
   }
 
-  load(slot = 'main'): boolean {
+  load(slot: string = this.activeSlot): boolean {
     let raw: string | null = null;
     try {
       raw = localStorage.getItem(this.key(slot));
@@ -100,7 +101,7 @@ export class Save {
     return true;
   }
 
-  clear(slot = 'main'): void {
+  clear(slot: string = this.activeSlot): void {
     try {
       localStorage.removeItem(this.key(slot));
     } catch {

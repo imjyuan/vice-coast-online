@@ -99,7 +99,7 @@ export function buildLandmarks(opts: LandmarkBuildOptions): { signMesh: Mesh } {
         break;
     }
     if (l.style !== 'prison') addSign(l, facing);
-    addDoor(l, facing);
+    if (l.style === 'hospital') addDoor(l, facing);
   }
 
   const signMesh = new Mesh(signBatch.build(), materials.signs);

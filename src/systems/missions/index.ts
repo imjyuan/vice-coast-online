@@ -55,6 +55,7 @@ export class MissionSystem implements GameSystem, IMissionsPeer {
         if (this.done.size === 0 && !this.run) this.newGameTimer = MissionsConfig.newGameStartDelay;
       }),
       this.game.events.on('save:loaded', () => this.refreshMarkers()),
+      this.game.events.on('ui:continue', () => this.refreshMarkers()),
     );
     this.refreshMarkers();
   }
@@ -85,11 +86,11 @@ export class MissionSystem implements GameSystem, IMissionsPeer {
       return false;
     }
     if (this.run && this.run.status === 'running') {
-      this.game.ui?.notify('Finish the current mission first', 'warning');
+      this.game.ui?.notify('请先完成当前任务', 'warning');
       return false;
     }
     if (!this.isAvailable(def) && !this.unlockAllFlag) {
-      this.game.ui?.notify(`${def.name} is locked`, 'warning');
+      this.game.ui?.notify(`尚未解锁《${def.name}》`, 'warning');
       return false;
     }
     this.beginRun(def, false);
@@ -101,7 +102,7 @@ export class MissionSystem implements GameSystem, IMissionsPeer {
     if (!run || run.status !== 'running') return;
     run.abort();
     this.endRun();
-    this.game.ui?.notify(`${run.def.name} abandoned`, 'warning');
+    this.game.ui?.notify(`已放弃《${run.def.name}》`, 'warning');
   }
 
   /** True while the running mission needs the companion (blocks character switching). */
@@ -120,16 +121,17 @@ export class MissionSystem implements GameSystem, IMissionsPeer {
   // --- Run lifecycle -------------------------------------------------------------------
 
   private isAvailable(def: MissionDef): boolean {
+    if (this.game.save.activeSlot === 'roam' && !def.repeatable) return false;
     if (this.done.has(def.id) && !def.repeatable) return false;
     if (def.unlockedAfter && !this.done.has(def.unlockedAfter) && !this.unlockAllFlag) return false;
     return true;
   }
 
-  private beginRun(def: MissionDef, fast: boolean): void {
+  private beginRun(def: MissionDef, fast: boolean, restoring = false): void {
     this.retry?.choose('quit');
     this.markers.clear();
     this.hidePrompt();
-    const run = new MissionRun(this.game, def, fast);
+    const run = new MissionRun(this.game, def, fast, restoring);
     this.run = run;
     this.lastText = null;
     this.game.audio.play('mission.start');
@@ -239,7 +241,7 @@ export class MissionSystem implements GameSystem, IMissionsPeer {
       this.hidePrompt();
       return;
     }
-    this.game.ui?.prompt(PROMPT_KEY, `E — Start ${def.name}`);
+    this.game.ui?.prompt(PROMPT_KEY, `开始《${def.name}》`);
     this.promptShown = true;
   }
 
@@ -277,7 +279,7 @@ export class MissionSystem implements GameSystem, IMissionsPeer {
     this.lastTarget.z = target.z;
     if (this.hasBlip) nav?.removeBlip(OBJECTIVE_BLIP);
     nav?.addBlip({ id: OBJECTIVE_BLIP, kind: run.blipKind, position: { x: target.x, y: target.y, z: target.z } });
-    nav?.setWaypoint(target);
+    if (!this.game.interiors?.life.journal.delivery) nav?.setWaypoint(target);
     this.hasBlip = true;
   }
 
@@ -302,6 +304,7 @@ export class MissionSystem implements GameSystem, IMissionsPeer {
   deserialize(data: unknown): void {
     const d = data as Partial<MissionsSave> | null;
     if (!d || !Array.isArray(d.completed)) return;
+    this.newGameTimer = -1;
     if (this.run?.status === 'running') {
       this.run.abort();
       this.endRun();
@@ -311,9 +314,9 @@ export class MissionSystem implements GameSystem, IMissionsPeer {
     this.refreshMarkers();
     // An interrupted mission restarts from its first objective, once the world has settled.
     if (typeof d.active === 'string' && this.defs.has(d.active)) {
-      const id = d.active;
+      const def = this.defs.get(d.active)!;
       setTimeout(() => {
-        if (!this.active) this.start(id);
+        if (!this.active && this.isAvailable(def)) this.beginRun(def, false, true);
       }, 0);
     }
   }

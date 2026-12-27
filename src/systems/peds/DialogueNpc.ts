@@ -44,7 +44,7 @@ export class DialogueNpc {
     this.actor.update(dt);
 
     const game = this.game;
-    if (!game.systems.has('player') || !game.player.isAlive || game.player.isMounted) {
+    if (!game.systems.has('player') || !game.player.isAlive || game.player.isMounted || game.state.interior || Math.abs(game.player.position.y - this.pos.y) > 1.8) {
       this.clearPrompt();
       return;
     }
@@ -64,10 +64,11 @@ export class DialogueNpc {
 
     if (dist <= TALK_RANGE && !this.talking && !game.input.isBlocked && !(game.ui?.isModal ?? false)) {
       if (!this.promptShown) {
-        game.ui?.prompt('KeyE', '与 灵汐 对话');
+        game.ui?.prompt('KeyE', '向灵汐打听附近的去处');
         this.promptShown = true;
       }
       if (game.input.wasPressed('KeyE')) {
+        game.input.consume('KeyE');
         this.startDialogue();
       }
     } else {

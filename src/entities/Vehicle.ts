@@ -13,7 +13,7 @@ import {
 } from '../core/entities';
 import type { Game } from '../core/Game';
 import type { VehicleArchetypeId } from '../core/peers';
-import { VEHICLES, type VehicleArchetype } from '../data/vehicles';
+import { scooterLean, VEHICLES, type VehicleArchetype } from '../data/vehicles';
 import { carLayout, headingQuaternion, seatDoorLocal, type CarLayout } from '../gfx/CarBuilder';
 import { Groups, type RaycastHit } from '../physics/Physics';
 import { VehicleConfig } from '../systems/vehicles/config';
@@ -194,7 +194,10 @@ export class Vehicle implements IVehicle {
     );
     this.body.setEnabledRotations(false, true, false, true);
     const half = this.layout.colliderHalf;
-    const desc = RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z).setMass(archetype.mass).setRestitution(0.05);
+    const desc = RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z).setMass(archetype.mass).setRestitution(0.05)
+      // Grip and rolling resistance are integrated in stepHandling. Using
+      // Rapier's default sliding friction as well can stall the heavy vans.
+      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min);
     this.collider = physics.addCollider(desc, this.body, this, {
       groups: Groups.VEHICLE,
       filter: Groups.ALL,
@@ -243,8 +246,8 @@ export class Vehicle implements IVehicle {
       // Nobody at the wheel: coast with the parking brake creeping on so it does not roll forever
       // (a panicked driver leaves the brake fully applied).
       this.controls.throttle = this.controls.steer = 0;
-      this.controls.brake = Math.max(0.25, this.controls.brake);
-      this.controls.handbrake = false;
+      this.controls.brake = 0;
+      this.controls.handbrake = true;
     }
 
     const lv = body.linvel();
@@ -260,6 +263,10 @@ export class Vehicle implements IVehicle {
     const active = this.hasController || speed > 0.05 || Math.abs(this.hs.yawRate) > 0.01;
     if (active) {
       this.state.grounded = this.probeGround();
+      if (this.state.wrecked) {
+        c.brake = 0;
+        c.handbrake = true;
+      }
       stepHandling(this.hs, this.archetype, c, dt, this.state.grounded);
       const wake = this.hasController;
       body.setLinvel({ x: fx * this.hs.vf + rx * this.hs.vl, y: lv.y, z: fz * this.hs.vf + rz * this.hs.vl }, wake);
@@ -300,6 +307,9 @@ export class Vehicle implements IVehicle {
     this.position.lerpVectors(this.prevPos, this.currPos, alpha);
     const h = lerpAngle(this.prevHeading, this.currHeading, alpha);
     headingQuaternion(h, this.quaternion);
+    if (this.archetype.id === 'scooter') {
+      this.quaternion.multiply(tmpQuat.setFromAxisAngle(Z_AXIS, scooterLean(this.steerVisual, this.state.forwardSpeed)));
+    }
     if (this.visualPitch !== 0) this.quaternion.multiply(tmpQuat.setFromAxisAngle(X_AXIS, this.visualPitch));
     this.object3d.position.copy(this.position);
     this.object3d.quaternion.copy(this.quaternion);
@@ -428,4 +438,5 @@ export class Vehicle implements IVehicle {
 }
 
 const X_AXIS = new Vector3(1, 0, 0);
+const Z_AXIS = new Vector3(0, 0, 1);
 const tmpQuat = new Quaternion();

@@ -191,6 +191,19 @@ export class Physics {
     return hit ? fromY - hit.timeOfImpact : null;
   }
 
+  /** A street landing needs the player's full standing volume, including controller clearance. */
+  canStandAt(feet: V3): boolean {
+    const { capsuleHeight: height, capsuleRadius: radius } = Config.player;
+    const margin = Config.physics.characterOffset;
+    const shape = new RAPIER.Capsule(height / 2 - radius, radius + margin);
+    return this.world.intersectionWithShape(
+      { x: feet.x, y: feet.y + height / 2, z: feet.z },
+      { x: 0, y: 0, z: 0, w: 1 }, shape,
+      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      interactionGroups(Groups.PLAYER, Groups.STATIC | Groups.PED | Groups.VEHICLE),
+    ) === null;
+  }
+
   // --- Creation helpers -----------------------------------------------------
 
   private applyColliderOptions(desc: RAPIER.ColliderDesc, opts?: StaticColliderOptions): RAPIER.ColliderDesc {
@@ -216,8 +229,15 @@ export class Physics {
     return collider;
   }
 
-  addStaticTrimesh(vertices: Float32Array, indices: Uint32Array, opts?: StaticColliderOptions & { position?: V3 }): Collider {
-    const desc = RAPIER.ColliderDesc.trimesh(vertices, indices);
+  addStaticCylinder(center: V3, halfHeight: number, radius: number, opts?: StaticColliderOptions): Collider {
+    const desc = RAPIER.ColliderDesc.cylinder(halfHeight, radius).setTranslation(center.x, center.y, center.z);
+    const collider = this.world.createCollider(this.applyColliderOptions(desc, opts));
+    if (opts?.entity) this.register(collider, opts.entity);
+    return collider;
+  }
+
+  addStaticTrimesh(vertices: Float32Array, indices: Uint32Array, opts?: StaticColliderOptions & { position?: V3; fixInternalEdges?: boolean }): Collider {
+    const desc = RAPIER.ColliderDesc.trimesh(vertices, indices, opts?.fixInternalEdges ? RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES : undefined);
     if (opts?.position) desc.setTranslation(opts.position.x, opts.position.y, opts.position.z);
     this.applyColliderOptions(desc, opts);
     const collider = this.world.createCollider(desc);

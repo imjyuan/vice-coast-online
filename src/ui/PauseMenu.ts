@@ -32,6 +32,7 @@ export class PauseMenu implements UiComponent {
   private readonly nav = new MenuNav();
   private readonly panels: Record<Exclude<Panel, null>, HTMLElement>;
   private readonly clockEl: HTMLElement;
+  private readonly subheading = el('div', 'menu-subheading');
   private readonly abortButton: HTMLButtonElement;
   private readonly statRows: StatRow[];
   private statsTimer = 0;
@@ -44,7 +45,7 @@ export class PauseMenu implements UiComponent {
     this.el = el('div', 'pause');
     this.el.hidden = true;
     const left = el('div', 'pause-left');
-    left.append(el('h1', 'menu-heading', '罪恶海岸'), el('div', 'menu-subheading', '游戏已暂停'));
+    left.append(el('h1', 'menu-heading', '罪恶海岸'), this.subheading);
     const buttons = el('div', 'pause-buttons');
     const items: HTMLButtonElement[] = [
       this.button(buttons, '继续游戏', () => {
@@ -168,6 +169,7 @@ export class PauseMenu implements UiComponent {
     this.visible = true;
     setVisible(this.el, true);
     this.refreshAbort();
+    setText(this.subheading, this.game.save.activeSlot === 'roam' ? '自由漫游 · 独立存档' : '剧情模式 · 游戏已暂停');
     this.showPanel('stats');
     this.nav.select(0, false);
     setText(this.clockEl, `${this.game.time.clockLabel}  ·  第 ${this.game.time.day} 天`);

@@ -3,7 +3,7 @@ import type { StoreDef } from '../../data/shops';
 import type { StoreInterior } from './ConvenienceInterior';
 import { StoreKit, entrance, storeOffset, type StoreLayout } from './StoreKit';
 
-const ROOM = { w: 11, d: 9, h: 3 };
+const ROOM = { w: 11, d: 9, h: 4.13 };
 
 /** Safehouse apartment: bed (save point), wardrobe, couch + TV, kitchenette. */
 export function createSafehouseInterior(store: StoreDef, slot: number): StoreInterior {
@@ -37,68 +37,41 @@ export function createSafehouseInterior(store: StoreDef, slot: number): StoreInt
           floor: 0x7a5a3e,
           wall: 0xe9dfd0,
           ceiling: 0xf7f3ec,
-          accent: 0x63f5b2,
-        });
-
-        // Bed against the west wall.
-        kit.box(root, 2.0, 0.45, 2.6, kit.std(0x3b2e22, 0.8), -4.3, 0, -2.6, {
-          collide: true,
-        });
-        kit.box(root, 1.9, 0.25, 2.4, kit.std(0xf2f0ea, 0.9), -4.3, 0.45, -2.6, { shadow: false });
-        kit.box(root, 1.9, 0.12, 1.4, kit.std(0x2f6f9f, 0.9), -4.3, 0.7, -2.2, {
-          shadow: false,
-        });
-        kit.box(root, 0.7, 0.15, 0.45, kit.std(0xffffff, 0.9), -4.3, 0.7, -3.6, { shadow: false });
-        kit.box(root, 2.1, 1.1, 0.12, kit.std(0x3b2e22, 0.8), -4.3, 0, -3.95);
-        // Nightstand with lamp.
-        kit.box(root, 0.5, 0.55, 0.5, kit.std(0x3b2e22, 0.8), -2.9, 0, -3.6, {
-          collide: true,
-        });
-        kit.box(root, 0.25, 0.3, 0.25, kit.glow(0xffe3a8, 1), -2.9, 0.55, -3.6, { shadow: false });
-        // Wardrobe next to the bed.
-        kit.box(root, 1.4, 2.2, 0.7, kit.std(0x5a4030, 0.8), -1.4, 0, -4.05, {
-          collide: true,
-        });
-        kit.box(root, 0.04, 1.6, 0.05, kit.std(0xcfd4dc, 0.3, 0.8), -1.4, 0.4, -3.68, { shadow: false });
-
-        // Couch facing a TV on the east wall.
-        kit.box(root, 0.9, 0.5, 2.4, kit.std(0x2c3d5a, 0.9), 1.6, 0, 0.5, {
-          collide: true,
-        });
-        kit.box(root, 0.3, 0.9, 2.4, kit.std(0x2c3d5a, 0.9), 1.15, 0, 0.5, {
-          collide: true,
-        });
-        kit.box(root, 0.8, 0.5, 0.8, kit.std(0x2b2b30, 0.6), 3.2, 0, 0.5, {
-          collide: true,
-        });
-        kit.box(root, 0.08, 1.0, 1.7, kit.glow(0x4aa3ff, 0.7), 5.3, 0.7, 0.5, {
-          shadow: false,
-        });
-        kit.box(root, 1.6, 0.6, 0.5, kit.std(0x2b2b30, 0.6), 5.2, 0, 0.5, {
-          collide: true,
-          rotY: Math.PI / 2,
-        });
-
-        // Kitchenette on the north-east corner.
-        kit.box(root, 3.6, 0.95, 0.65, kit.std(0x8d99a6, 0.5, 0.2), 3.2, 0, -4.05, { collide: true });
-        kit.box(root, 3.7, 0.05, 0.7, kit.std(0x2b2b33, 0.3, 0.4), 3.2, 0.95, -4.05, { shadow: false });
-        kit.box(root, 0.5, 0.15, 0.4, kit.std(0xcfd4dc, 0.3, 0.8), 2.2, 1.0, -4.05, { shadow: false });
-        kit.box(root, 0.8, 1.9, 0.7, kit.std(0xdfe4e8, 0.4, 0.5), 5.0, 0, -4.05, { collide: true });
-        // Rug and a couple of bottles on the counter.
-        kit.box(root, 3, 0.02, 2.2, kit.std(0xa84a3a, 1), 0.2, 0, 0.6, {
-          shadow: false,
-        });
-        kit.box(root, 0.12, 0.3, 0.12, kit.std(0x3a8f4a, 0.3), 3.8, 1.0, -4.0, {
-          shadow: false,
-        });
-        kit.box(root, 0.12, 0.25, 0.12, kit.std(0xd9a441, 0.3), 4.1, 1.0, -4.1, { shadow: false });
-
-        kit.sign(root, 'HOME', 'PRESS E AT THE BED TO SAVE', '#63f5b2', 2.2, 0.7, -4.3, 2.2, -4.4);
+          accent: 0x176761,
+        }, true, true);
+        const a = kit.art;
+        a.carpet(2.64, .52, 4.65, 3.48, true);
+        a.carpet(-3.38, -1.63, 3.81, 3.69, false, true);
+        a.prop('HotelBed', -3.91, -2.895);
+        a.prop('Apparel', -.905, -3.89);
+        a.prop('Kitchen', 2.151, -3.97);
+        a.prop('Fridge', 4.71, -3.78);
+        a.prop('BellSconce', -3.907, -4.39, 0, 2.386);
+        a.prop('ShellSofa', 1.49, .49, Math.PI / 2);
+        a.prop('CoffeeTable', 3.393, .49, Math.PI / 2);
+        a.prop('Console', 5.023, .49, -Math.PI / 2);
+        a.prop('Gramophone', 4.987, 1.014, -Math.PI / 2, 1.012, .713);
+        a.prop('ShadeLamp', 5.01, -.033, -Math.PI / 2, 1.005);
+        a.prop('LowPalm', 4.589, 3.346);
+        a.prop('PalmPot', -4.754, 3.447);
+        a.prop('Desk', -2.88, 3.79, Math.PI);
+        a.prop('CaneChair', -2.659, 2.748);
+        a.print(5.421, 2.481, .46, 2.421, 3, -Math.PI / 2);
+        a.print(-2.83, 2.137, 4.389, 1.841, 0, Math.PI);
+        a.label(-3.89, 3.111, -4.325, 2.506, '海滨安全屋', 0, '按 E 保存进度');
+        a.label(-.91, 2.435, -4.341, 1.67, '衣橱');
+        kit.facilities.push(
+          { x: -.916, z: -2.771, action: 'wardrobe', label: '打开衣橱' },
+          { x: 2.588, z: 1.645, action: 'seat', label: '坐下休息', seat: { x: 1.49, z: .49, heading: Math.PI / 2 } },
+          { x: -3.829, z: 2.396, action: 'read', label: '翻看海岸札记' },
+          { x: 2.7, z: -2.819, action: 'tea', label: '准备早餐' },
+        );
         kit.light(root, 0xffe8c8, 14, 11, -2.5, 2.7, -1.5);
         kit.light(root, 0xffe8c8, 14, 11, 2.5, 2.7, 1);
 
         return {
           root,
+          map: kit.floorMap(ROOM, layout),
           dispose() {
             root.removeFromParent();
             kit.dispose();

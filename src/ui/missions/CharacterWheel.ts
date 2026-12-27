@@ -1,3 +1,4 @@
+import { assetUrl } from '../../gfx/assetUrl';
 import type { Game } from '../../core/Game';
 import type { CharacterId } from '../../core/peers';
 import { PLAYER_CAST } from '../../gfx/PedBuilder';
@@ -35,7 +36,7 @@ export class CharacterWheel {
       ring.append(slot);
       this.slots.set(id, slot);
     }
-    this.el.append(ring, el('div', 'character-wheel-hint', 'move mouse to select · release Q to switch'));
+    this.el.append(ring, el('div', 'character-wheel-hint', '左右移动鼠标选择  ·  松开 Q 切换角色'));
     parent.append(this.el);
   }
 
@@ -47,7 +48,7 @@ export class CharacterWheel {
     const image = el('img', 'cw-portrait');
     image.width = image.height = 122;
     image.alt = CharactersConfig.names[id];
-    image.src = './models/cast/' + PLAYER_CAST[id] + '.webp';
+    image.src = assetUrl('./models/cast/' + PLAYER_CAST[id] + '.webp');
     return image;
   }
 

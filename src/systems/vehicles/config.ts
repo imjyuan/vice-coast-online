@@ -36,7 +36,7 @@ export const VehicleConfig = {
   physics: {
     linearDamping: 0.05,
     angularDamping: 2,
-    friction: 0.5,
+    friction: 0.018,
     /** Fraction of the roof height used for the collider so kerbs/ramps slide instead of catching. */
     colliderHeightScale: 0.9,
     /** Extra reach of the grounded raycast below the collider bottom. */

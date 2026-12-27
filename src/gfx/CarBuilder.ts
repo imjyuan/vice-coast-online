@@ -102,6 +102,19 @@ function part(kind: CarPartKind, index: number, role: CarColorRole, x: number, y
 function buildLayout(a: VehicleArchetype): CarLayout {
   const d = a.dims;
   const parts: CarPart[] = [];
+  if (a.id === 'scooter') {
+    const diameter = d.wheelRadius * 2;
+    for (const i of [0, 1]) {
+      parts.push(part('wheel', i, 'rubber', 0, d.wheelRadius, (i ? -.5 : .5) * d.wheelbase,
+        d.wheelWidth, diameter, diameter, 0, i * 2));
+    }
+    parts.push(part('headlight', 0, 'headlight', 0, 1.283, .598, .132, .128, .015));
+    parts.push(part('taillight', 0, 'taillight', 0, .616, -.92, .158, .059, .01));
+    return {
+      archetype: a, parts, hoodPoint: new Vector3(0, .57, -.5),
+      colliderHalf: new Vector3(d.width / 2, .61, d.length / 2), colliderCenterY: .61,
+    };
+  }
   const halfL = d.length / 2;
   const bodyH = d.bodyTop - d.clearance;
   const cabinH = d.height - d.bodyTop;
@@ -230,7 +243,7 @@ export function materialForPart(kind: CarPartKind, m: CarMaterials): Material {
 /** Local door position for a seat: 0 driver (left front), 1 passenger, 2/3 rear. */
 export function seatDoorLocal(a: VehicleArchetype, seat: number, outset: number, out: Vector3): Vector3 {
   const side = seat % 2 === 0 ? 1 : -1;
-  const z = seat < 2 ? 0.3 : -1.0;
+  const z = a.id === 'scooter' ? -.12 : seat < 2 ? 0.3 : -1.0;
   return out.set(side * (a.dims.width / 2 + outset), 0, z);
 }
 

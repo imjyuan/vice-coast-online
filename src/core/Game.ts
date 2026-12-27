@@ -15,6 +15,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { FXAAPass } from 'three/examples/jsm/postprocessing/FXAAPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { CoastalOcclusion } from '../gfx/CoastalOcclusion';
 import { Debug } from '../debug/Debug';
 import { Physics } from '../physics/Physics';
 import { NullAudio, type AudioApi } from '../systems/audio/api';
@@ -67,6 +68,7 @@ export class Game {
   readonly renderer: WebGLRenderer;
   readonly composer: EffectComposer;
   readonly bloomPass: UnrealBloomPass;
+  private readonly occlusion: CoastalOcclusion;
   private readonly aaPass = new FXAAPass();
   private quality: GraphicsQuality = 'high';
   readonly scene = new Scene();
@@ -124,6 +126,8 @@ export class Game {
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.viewCamera));
+    this.occlusion = new CoastalOcclusion(this.viewCamera, this.composer);
+    this.composer.addPass(this.occlusion);
     this.bloomPass = new UnrealBloomPass(
       new Vector2(window.innerWidth, window.innerHeight),
       0.17,
@@ -345,8 +349,10 @@ export class Game {
     this.state.timeOfDay = this.time.hour;
     this.state.day = this.time.day;
 
+    if (this.systems.has('world')) this.world.prepareView(dt);
     this.renderer.info.reset();
     this.composer.render();
+    this.interiors?.life.finder.afterRender();
     this.perf.drawCalls = this.renderer.info.render.calls;
     this.perf.triangles = this.renderer.info.render.triangles;
     this.perf.bodies = this.physics.world.bodies.len();
@@ -381,9 +387,12 @@ export class Game {
     this.events.emit('game:systemDisabled', { id: entry.id, error: err });
   }
 
+  get graphicsQuality(): GraphicsQuality { return this.quality; }
+
   setQuality(mode: GraphicsQuality): void {
     if (mode === this.quality) return;
     this.quality = mode;
+    this.occlusion.enabled = mode === 'high';
     this.aaPass.enabled = this.bloomPass.enabled = mode !== 'performance';
     if (this.systems.has('world')) {
       const shadow = this.world.dayNight.sun.shadow;

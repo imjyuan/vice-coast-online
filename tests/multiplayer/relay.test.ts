@@ -209,3 +209,72 @@ describe('RoomManager multiplayer & freemode gameplay', () => {
     expect(fin?.type === 'event_finished' && fin.reward).toBe(7500);
   });
 });
+
+describe('interior relay rules', () => {
+  function fixture() {
+    const rm = new RoomManager(), a = createMockSocket(), b = createMockSocket();
+    for (const p of [a,b]) rm.handleMessage(p.socket, { type:'join', room:'SUNSET',
+      name:p === a ? 'Alice' : 'Bob', color:'#11eebe' }, 10);
+    const one = a.inbox.find(m => m.type === 'welcome')!, two = b.inbox.find(m => m.type === 'welcome')!;
+    const base = one.players[0];
+    function place(p: typeof a, interior: string | null, data = {}) {
+      rm.handleMessage(p.socket, { type: 'state', state: { ...base, interior, ...data } }, 20);
+    }
+    function snapshot() {
+      rm.tick(200);
+      return b.inbox.filter(m => m.type === 'room_snapshot').at(-1)!;
+    }
+    return { rm, a, b, aid: one.id, bid: two.id, place, snapshot };
+  }
+
+  it('keeps combat effects and damage local to a single street or matching interior', () => {
+    const {rm, a, b, bid, place} = fixture();
+    function fire() {
+      rm.handleMessage(a.socket, { type:'hit', targetId:bid, damage:7, weaponId:'pistol' });
+      rm.handleMessage(a.socket, { type:'shoot', origin:{x:0,y:1,z:0}, direction:{x:1,y:0,z:0}, weaponId:'pistol' });
+      return b.inbox.filter(m => m.type === 'damage' || m.type === 'shoot').map(m => m.type);
+    }
+    place(a,'house_100_212N');
+    expect(fire()).toEqual([]);
+    place(b,'house_101_212N');
+    expect(fire()).toEqual([]);
+    place(b,'house_100_212N');
+    expect(fire()).toEqual(['damage','shoot']);
+    place(a,null);
+    expect(fire()).toHaveLength(2);
+  });
+
+  it('resets vehicles indoors, bounds inputs, and preserves server values', () => {
+    const {a, aid, place, snapshot} = fixture();
+    place(a, null, { actor:'mira', outfit:3, id:'unknown', score:77, driving:true,
+      vehicleArchetype:'suv', forwardSpeed:-4.5, steer:3, health:99, seat:1 });
+    expect(snapshot().players[0]).toMatchObject({ actor:'mira', outfit:3, id:aid, score:0, driving:true, forwardSpeed:-4.5, steer:1, seat:1 });
+    place(a, 'house_45_23W', {driving:true, swimming:true, outfit:78, vehicleArchetype:'sports', emote:'welcome'});
+    place(a, null, {x:NaN});
+    expect(snapshot().players[0]).toMatchObject({interior:'house_45_23W', driving:false, swimming:false, outfit:0, emote:'welcome'});
+  });
+
+  it('drops the briefcase outdoors at the last valid street position, not in an interior', () => {
+    const {rm, a, aid, place, snapshot} = fixture();
+    rm.handleMessage(a.socket, {type:'start_event', mode:'hot_property'}, 11);
+    const pos = a.inbox.find(m => m.type === 'event_started')!.event.zonePos;
+    place(a, 'bank', pos);
+    rm.handleMessage(a.socket, {type:'pickup_briefcase'});
+    expect(snapshot().event?.holderId).toBeNull();
+    place(a, null, pos);
+    rm.handleMessage(a.socket, {type:'pickup_briefcase'});
+    expect(snapshot().event?.holderId).toBe(aid);
+    place(a,'bank', {x:2000, y:600, z:0});
+    expect(snapshot().event).toMatchObject({holderId:null, itemPos:pos});
+  });
+
+  it('ignores indoor checkpoint claims even when the horizontal coordinates match', () => {
+    const {rm, a, place} = fixture();
+    rm.handleMessage(a.socket, {type:'start_event', mode:'checkpoints'}, 11);
+    for (const interior of ['hotel', null]) {
+      place(a, interior, CHECKPOINT_COURSE[0]);
+      rm.handleMessage(a.socket, {type:'claim_checkpoint', index:0});
+      expect(a.inbox.filter(m => m.type === 'reward')).toHaveLength(interior ? 0 : 1);
+    }
+  });
+});

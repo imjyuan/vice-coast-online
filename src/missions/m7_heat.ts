@@ -33,10 +33,10 @@ export const m7: MissionDef = {
         });
         c.onCleanup(() => off?.());
       }),
-      goto(start, 6, 'Get to ~y~Downtown~y~'),
-      reachWanted(TARGET_LEVEL, 'Raise hell until you hit ~y~4 stars~y~ — shoot, steal, crash'),
-      survive(SURVIVE_SECONDS, 'Stay alive and free for', { showTimer: true }),
-      escapeWanted('Now ~y~lose them~y~ — respray or break line of sight'),
+      goto(start, 6, '前往 ~y~市中心~y~'),
+      reachWanted(TARGET_LEVEL, '让通缉等级达到 ~y~四星~y~'),
+      survive(SURVIVE_SECONDS, '保持自由直到倒计时结束', { showTimer: true }),
+      escapeWanted('驶入喷漆店或离开视线，~y~甩掉追兵~y~'),
       action((c) => {
         const stars = Math.max(TARGET_LEVEL, peak, c.game.wanted ? 0 : TARGET_LEVEL);
         c.reward = REWARD_PER_STAR * stars;

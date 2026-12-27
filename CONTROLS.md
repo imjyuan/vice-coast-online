@@ -1,47 +1,71 @@
-# LEONIDA — Controls
+# 罪恶海岸 · 操作与探索指南
 
-Click the game canvas once to lock the mouse. Press `Esc` to release it / open the pause menu.
+[在线游玩](https://imjyuan.github.io/vice-coast-online/) · [项目说明](README.md)
 
-## On foot
+想先逛城市，选「自由漫游」。想从第一章开始，选「开始新游戏」。点击游戏画面让鼠标控制镜头，按 `Esc` 释放鼠标或打开暂停菜单。下文的箭头表示依次按键。
 
-| Key | Action |
-|---|---|
-| `W A S D` | Move |
-| Mouse | Look / orbit camera |
-| `Shift` | Sprint |
-| `Alt` | Walk |
-| `Space` | Jump |
-| Right mouse | Aim (over-the-shoulder) |
-| Left mouse | Fire / punch |
-| `R` | Reload |
-| `Tab` (hold) | Weapon wheel (slow-mo) |
-| `1`–`6` | Quick-select weapon |
-| Mouse wheel | Cycle weapons |
-| `F` | Enter nearest vehicle / carjack |
-| `E` | Interact (doors, shops, casino tables, rob) |
-| `Q` | Character wheel (switch Lucia / Jason) |
-| `Caps Lock` | Adrenaline ability (slow-mo) |
-| `M` | Full map (click to set a waypoint) |
-| `Up arrow` | Phone |
-| `Esc` | Pause menu |
-| `F3` | Performance overlay |
+## 找一家店，去楼上玩一局
 
-## In a vehicle
+1. 按 `M`，输入「酒店 台球」。也可以输入店名、门牌、楼层或「天台」「海鸥」等关键词。点选结果设导航，缩放地图或拖动查看路线。触屏地图支持双指缩放，游戏主体需要键鼠。
+2. 按 `M` 关地图，跟着导航到入口。门前出现提示后按 `E`。双层别墅和北岬灯塔直接走进去。
+3. 进多层建筑后按 `I`，也可以到黄铜电梯前按 `E`。用 `W A S D` 或方向键选层，`E` 或 `Enter` 确认，也可直接点击。`1F` 是首层，`G` 是返回街道的选项，酒店的 `RF` 通往观景露台。带勾的楼层已经到过。
+4. 在台球桌前按 `E`。`A D` 调方向，按住 `Shift` 微调，`W S` 改力度，`空格` 击球。白线显示母球路线，绿色虚线显示彩球出球方向。12 杆打进三颗彩球，每个游戏日首胜 $125。按 `J` 离桌。
+5. 回到街道按 `P` 保存。自由漫游与剧情使用不同进度。请在原浏览器和站点继续，隐私窗口关闭后可能丢失进度。
 
-| Key | Action |
-|---|---|
-| `W` / `S` | Throttle / brake & reverse |
-| `A` / `D` | Steer |
-| `Space` | Handbrake |
-| `F` | Exit vehicle |
-| `H` | Horn |
-| `L` | Headlights |
-| Left mouse | Fire out of the window (pistol / SMG) |
-| Mouse | Look around (auto-centers when idle) |
+## 随身按键
 
-## Robbing
+| 按键 | 动作 |
+| --- | --- |
+| `W A S D` / 鼠标 | 移动 / 环顾 |
+| 左 `Alt` / `Shift` / `空格` | 慢走 / 冲刺 / 跳跃，水中上浮 |
+| `C` 或 `Ctrl` | 水中下潜，留意呼吸值 |
+| `E` | 进出、购物、交谈、坐下或操作身边物件 |
+| `G` | 向路人招手，等回应后靠近按 `E` 问路、闲聊或共舞 |
+| 长按 `Q` | 移动鼠标选米拉或凯，松开切换。任务中有切换限制 |
+| `V` / `↑` | 调整镜头视距 / 手机 |
+| `M` / `J` / `K` | 全城地图 / 漫游手册 / 相机 |
+| `F` | 进入或离开附近载具 |
+| `P` / `Esc` / `F3` | 快速存档 / 暂停与设置 / 性能数据 |
+| `O` / `T` | 联机大厅 / 房间聊天。公网玩家需连接同一个 [WebSocket 中继](README.md#生产构建与联机) |
 
-- Aim a gun at a pedestrian for 1.5 s: they drop cash.
-- Aim a gun at a store clerk (24/7, gas station, Waffle Hut): they fill a bag. Firing a shot speeds it up but makes noise. Grab the cash and leave — expect two stars.
-- Drive a stolen car into the chop shop marker at the Docks to sell it.
-- Drive into Vice Sprays with a wanted level to lose the cops ($1,000 per star).
+## 漫游、支线与摄影
+
+按 `J` 后，`A D` 切分类，`W S` 选目的地，`E` 导航，`J` 返回。
+
+| 顺序 | 去做什么 |
+| --- | --- |
+| `J` → `B` | 找南岸快艇码头。左侧登上游艇休息，右侧按 `E` 驾驶快艇 |
+| `J` → `L` | 追踪《末班船》，从航海日志和七频道的线索开始 |
+| `J` → `F` | 在邮局接单后，重新导航到收件店，进门找代收寄台 |
+| `J` → `C` | 翻明信片，去邮局寄出，隔个游戏日再查回信 |
+| `J` → `X` | 选择八个摄影委托之一，按 `E` 标记拍摄位置 |
+
+在委托位置按 `K` → `4` 取景，`R` 对准主体，出现提示后按 `X` 收录。每张首次收录 $90，集齐另得 $500，重复拍摄可替换已有照片。到公寓可挂出作品。
+
+- 「白沙飞羽」到观鸥点后在风景镜头按 `G` 惊起银鸥，`R` 跟拍。「城市上空」可在任一酒店的观景露台拍摄。
+- `1` 全身、`2` 近景、`3` 特写、`4` 风景。鼠标或 `W A S D` 转动，滚轮变焦。人像模式按 `G` 招手。
+- `V` 隐藏取景提示，`空格` 下载照片，`K` 退出。下载照片和完成委托是两个不同操作。
+
+## 海边的一天
+
+下面的挑战都可以用 `J` 提前结束。奖金按游戏内日期结算。
+
+| 地点 | 操作与目标 |
+| --- | --- |
+| 公寓厨房 | 操作灶台，按住空格加火，白线进入绿区按 `E` 翻面，第二次按 `E` 起锅。第二面熟得更快。60 分可恢复 60 点生命和全部体力，每天首份合格早餐 $65 |
+| 三座沙排场 | `E` 选练习或挑战，空格发球。`W A S D` 跑进落点圈，按住空格接球，击球瞬间 `A D` 调方向。先得 3 分，每座球场每天挑战首胜 $180 |
+| 南岸码头 | 自由航行或九标计时赛。`W S` 加速和倒车，`A D` 转舵，空格刹车，`C` 切镜头，`J` 返航。75 秒按序通过九个金色浮标圈，每日首胜 $320 |
+| 北岬灯塔 | 过木桥，沿螺旋梯上塔或按 `E` 乘升降机。在塔顶值班台按 `E`，可等到入夜、换信号灯或巡测。`A D` 转动，按住 `Shift` 微调，空格发信。36 秒依次对准三座浮标，每日首次成功 $165 |
+
+## 驾驶、战斗与恢复
+
+| 按键 | 动作 |
+| --- | --- |
+| `W S` / `A D` / `空格` | 驾车加速或刹车倒车 / 转向 / 手刹 |
+| `C` / `H` / `L` | 车内切视角 / 鸣笛 / 车灯 |
+| 鼠标右键 / 左键 | 瞄准 / 开火或挥拳，车内可用兼容武器射击 |
+| 长按 `Tab` / 数字键 / 滚轮 | 武器轮盘 / 快捷切枪 / 循环切换 |
+| `R` | 换弹 |
+| 徒步 `H` | 消耗一份药恢复 60 点生命。医院内按 `E` 花 $150 购药，最多携带 5 份 |
+
+武器店可以购买弹药和防弹衣。抢店会引来警察，通缉等级越高追捕越强。车辆可送去码头拆车场，改装店可帮助甩掉追捕。剧情有专属目标时以屏幕提示为准。

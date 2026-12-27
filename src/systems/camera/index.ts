@@ -1,4 +1,6 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
+import { atLight, LIGHT_TOP } from '../../world/city/BeaconSite';
+import { YACHT } from '../../world/city/Moorings';
 import { Config } from '../../core/Config';
 import type { CameraTarget, V3 } from '../../core/entities';
 import type { Game } from '../../core/Game';
@@ -90,6 +92,7 @@ export class CameraSystem implements GameSystem {
   /** Set the orbit angles directly (autotests, cutscene hand-off). */
   setOrbit(yaw: number, pitch: number): void {
     this.yaw = yaw;
+    this.mouseIdle = 0;
     this.pitch = MathUtils.clamp(pitch, C.pitchMin, C.pitchMax);
   }
 
@@ -136,13 +139,42 @@ export class CameraSystem implements GameSystem {
 
     let stiffness = C.thirdPerson.stiffness;
     let targetFov = C.thirdPerson.fov;
-    switch (this.mode) {
+    const viewfinder = this.game.interiors?.life.finder;
+    const volley = this.game.interiors?.life.volley;
+    const billiards = this.game.interiors?.life.billiards;
+    const kitchen = this.game.interiors?.life.kitchen;
+    const training = this.game.interiors?.life.treadmill;
+    const boating = this.game.interiors?.life.boating;
+    const watch = this.game.interiors?.life.watch;
+    if (watch?.active && this.mode !== 'cinematic') {
+      targetFov = watch.frame(this.desiredPos,this.desiredLook);
+      this.initialised = false;
+    } else if (boating?.active && this.mode !== 'cinematic') {
+      targetFov = boating.frame(this.desiredPos, this.desiredLook);
+      this.initialised = false;
+    } else if (billiards?.run && this.mode !== 'cinematic') {
+      targetFov = billiards.frame(this.desiredPos,this.desiredLook);
+      this.initialised = false;
+    } else if (kitchen?.active && this.mode !== 'cinematic') {
+      targetFov = kitchen.frame(this.desiredPos, this.desiredLook);
+      this.initialised = false;
+    } else if (training?.active && this.mode !== 'cinematic') {
+      targetFov = training.frame(this.desiredPos, this.desiredLook);
+      this.initialised = false;
+    } else if (volley?.active && this.mode !== 'cinematic') {
+      targetFov = volley.frame(this.desiredPos, this.desiredLook);
+      this.initialised = false;
+    } else if (viewfinder?.active && this.mode !== 'cinematic') {
+      targetFov = viewfinder.frame(this.desiredPos, this.desiredLook);
+      // Keep the camera perfectly in phase with an ascending or descending cabin.
+      this.initialised = false;
+    } else switch (this.mode) {
       case 'thirdPerson':
-        this.computeThirdPerson(C.thirdPerson.distance, 0, C.pivotHeight, 0.3, dt);
+        this.computeThirdPerson(C.thirdPerson.distance, 0, C.pivotHeight, 0.3);
         break;
       case 'aim': {
         this.aimBlend = Math.min(1, this.aimBlend + dt / 0.25);
-        this.computeThirdPerson(C.aim.distance, C.aim.offsetX, C.aim.height, 0, dt);
+        this.computeThirdPerson(C.aim.distance, C.aim.offsetX, C.aim.height, 0);
         stiffness = C.aim.stiffness;
         targetFov = MathUtils.lerp(C.aim.fovStart, C.aim.fovEnd, this.aimBlend);
         break;
@@ -203,24 +235,33 @@ export class CameraSystem implements GameSystem {
     this.game.audio.setListener(cam.position, cam.quaternion, t ? t.velocity : ZERO);
   }
 
-  private computeThirdPerson(distance: number, offsetX: number, pivotHeight: number, heightAbovePivot: number, dt = 0): void {
+  private computeThirdPerson(distance: number, offsetX: number, pivotHeight: number, heightAbovePivot: number): void {
     const t = this.target;
     if (!t) {
       this.desiredPos.set(0, 3, 8);
       this.desiredLook.set(0, 1, 0);
       return;
     }
-    // Smoothly swing camera behind the player when moving (especially walking backward) while mouse is idle.
-    const speed = Math.hypot(t.velocity.x, t.velocity.z);
-    if (this.mode === 'thirdPerson' && this.mouseIdle > 0.25 && speed > 0.6 && dt > 0) {
-      this.velDir.set(t.velocity.x, 0, t.velocity.z).normalize();
-      this.forward(this.rayDir);
-      const dot = this.velDir.x * this.rayDir.x + this.velDir.z * this.rayDir.z;
-      const targetYaw = Math.atan2(-this.velDir.x, -this.velDir.z);
-      const followRate = dot < -0.25 ? 2.6 : 1.4;
-      this.yaw = lerpAngle(this.yaw, targetYaw, 1 - Math.exp(-followRate * dt));
+    // On foot and in water, the stick is relative to the camera. Following
+    // the old velocity here feeds yaw back into the controls during a turn.
+    const stair = this.mode === 'thirdPerson' && atLight(t.position,5.69) && t.position.y < LIGHT_TOP-.34;
+    const onDeck = Math.abs(t.position.z - YACHT.z) < 3.36 && Math.abs(t.position.x - YACHT.x) < 9.1 && t.position.y < 2.9;
+    const chair = this.mode === 'thirdPerson' && this.game.systems.has('player') ? this.game.player.entity.chair : null;
+    if (chair) {
+      this.pivot.set(chair.x, chair.y + 1.249, chair.z);
+      distance = 3.2;
+    } else {
+      const indoor = this.mode === 'thirdPerson' && (this.game.state.interior || onDeck);
+      if (onDeck) distance = Math.min(distance, 3.22);
+      if (stair) distance = Math.min(distance, 2.33);
+      const washroom = indoor && this.game.interiors?.life.visit?.home?.inBath();
+      if (washroom) distance = Math.min(distance, 2.473);
+      this.pivot.set(t.position.x, t.position.y + (stair ? 1.39 : washroom ? 1.319 : indoor ? 1.08 : pivotHeight), t.position.z);
     }
-    this.pivot.set(t.position.x, t.position.y + pivotHeight, t.position.z);
+    if (!chair && this.mode === 'thirdPerson' && (this.game.state.interior || onDeck)) {
+      // A fixed offset puts the actor beyond the left edge of a portrait viewport.
+      offsetX = (onDeck ? .37 : .562) * MathUtils.smoothstep(this.three.aspect, .46, 1.4);
+    }
     if (offsetX !== 0) {
       this.right(this.dir);
       this.pivot.addScaledVector(this.dir, offsetX);
@@ -228,9 +269,10 @@ export class CameraSystem implements GameSystem {
     const cp = Math.cos(this.pitch);
     this.dir.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
     const allowed = this.collisionDistance(distance);
-    this.currentDistance = allowed < this.currentDistance ? allowed : this.currentDistance + (allowed - this.currentDistance) * Math.min(1, this.game.time.realDt * 4);
+    this.currentDistance = !this.initialised || allowed < this.currentDistance ? allowed : this.currentDistance + (allowed - this.currentDistance) * Math.min(1, this.game.time.realDt * 4);
     this.desiredPos.copy(this.pivot).addScaledVector(this.dir, this.currentDistance);
     this.desiredPos.y += heightAbovePivot * (this.currentDistance / distance);
+    if (onDeck) this.desiredPos.y = Math.min(2.57, this.desiredPos.y);
     // Keep the camera cleanly below interior ceilings so tilting steeply down never pokes into the sky.
     if (this.game.state.interior) {
       const maxIndoorY = t.position.y + 2.65;
@@ -238,7 +280,8 @@ export class CameraSystem implements GameSystem {
     }
     // Look slightly ahead of the character so it sits left of center like GTA.
     this.forward(this.rayDir);
-    this.desiredLook.copy(this.pivot).addScaledVector(this.rayDir, 1.5);
+    this.desiredLook.copy(this.pivot).addScaledVector(this.rayDir, chair ? .12 : this.game.state.interior ? .7 : 1.5);
+    if (chair) this.desiredLook.y -= .431;
   }
 
   private computeVehicle(dt: number): number {

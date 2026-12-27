@@ -58,6 +58,7 @@ export class DayNight {
   readonly horizonColor = new Color();
   private readonly sunColor = new Color();
   private readonly tmpColor = new Color();
+  private readonly tmpDir = new Vector3();
 
   constructor(private readonly game: Game) {
     this.sun = new DirectionalLight(0xffffff, DN.sunIntensityDay);
@@ -91,7 +92,7 @@ export class DayNight {
     return (hour - DN.sunriseHour) / (DN.sunsetHour - DN.sunriseHour);
   }
 
-  update(_dt: number, focus: Vector3 | null): void {
+  update(_dt: number, focus: Vector3 | null, outside = false): void {
     const hour = this.game.time.hour;
     const f = this.dayFraction(hour);
     const isDay = f >= 0 && f <= 1;
@@ -147,6 +148,37 @@ export class DayNight {
     this.tmpColor.setRGB(0.3, 0.38, 0.65).lerp(this.horizonColor, 0.3 + 0.35 * dayAmount);
     this.hemi.color.copy(this.tmpColor);
     this.hemi.groundColor.setRGB(0.12, 0.1, 0.14).lerp(this.tmpColor.setRGB(0.55, 0.45, 0.35), dayAmount);
+
+    // In a room the key light comes from the actual window wall. The outdoor
+    // sky clock keeps running so returning to the street needs no reset.
+    const inside = !outside && !!this.game.state.interior;
+    const room = inside && this.game.interiors?.life.visit;
+    if (room) {
+      this.tmpDir.set(-room.plan.side, .98, .36).normalize();
+      this.sun.position.copy(target).addScaledVector(this.tmpDir, 55);
+      this.sun.intensity = (.21 + dayAmount * .96) * (room.place.venue === 'club' ? .29 : 1);
+      this.sun.color.setHex(isDay ? 0xffe5bc : 0x83aaee);
+      this.hemi.intensity *= .58;
+      this.game.scene.environmentIntensity = .149;
+    } else if (inside) {
+      this.sun.intensity *= .33;
+      this.hemi.intensity = .87;
+      this.game.scene.environmentIntensity = .174;
+    }
+    const cam = this.sun.shadow.camera;
+    const half = inside ? 20 : Config.render.shadowHalfExtent;
+    const limit = room ? 137 : 500;
+    if (cam.right !== half || cam.far !== limit) {
+      this.sun.shadow.bias = inside ? -.00019 : -.00038;
+      this.sun.shadow.normalBias = inside ? .012 : .026;
+      this.sun.shadow.radius = inside ? 2.15 : 1.4;
+      cam.far = limit;
+      cam.right = cam.top = half;
+      cam.left = cam.bottom = -half;
+      cam.updateProjectionMatrix();
+    }
+    this.game.bloomPass.strength = inside ? .072 : .17;
+    this.game.bloomPass.threshold = inside ? 1.63 : 1.22;
   }
 
   dispose(): void {

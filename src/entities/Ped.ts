@@ -78,6 +78,7 @@ export class Ped implements IPed {
   sinceDamage = Infinity;
   /** Seconds in the current state (reset by `setState`). */
   stateTime = 0;
+  social?: IPed['social'];
   ragdolled = false;
   frozen = false;
   ragdollTime = 0;
@@ -113,6 +114,7 @@ export class Ped implements IPed {
     this.ensureBody();
     const body = this.body as RigidBody;
     const collider = this.collider as Collider;
+    this.social = undefined;
     this.type = type;
     this.typeId = type.id;
     this.palette = palette;
@@ -493,7 +495,7 @@ export class Ped implements IPed {
     const p = this.pose;
     p.speed01 = animate && this.isAlive && this.state !== 'knockedDown' ? this.speed01 : 0;
     p.handsUp = this.handsUp && this.isAlive;
-    p.aiming = !p.handsUp && this.isAlive && this.weaponId !== null && this.state === 'fight';
+    p.aiming = !p.handsUp && this.isAlive && this.weaponId !== null && (this.state === 'fight' || ((this.typeId === 'lucia' || this.typeId === 'jason') && this.state === 'scripted'));
     const fallenTarget = this.state === 'knockedDown' && !this.ragdolled ? 1 : 0;
     const step = dt / 0.35;
     if (p.fallen < fallenTarget) p.fallen = Math.min(fallenTarget, p.fallen + step);

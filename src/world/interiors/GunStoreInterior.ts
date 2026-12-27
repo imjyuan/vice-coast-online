@@ -104,6 +104,15 @@ export function createGunStoreInterior(store: StoreDef, slot: number): StoreInte
           shadow: false,
         });
 
+        const a = kit.art;
+        a.prop('ToolChest', 5.978, 2.838, -Math.PI / 2, 0, .825);
+        a.prop('Desk', 4.561, -3.904, 0, 0, .812);
+        a.prop('Pinboard', 6.876, 2.853, -Math.PI / 2, 1.387, .806);
+        a.prop('RoundClock', -4.216, 4.884, Math.PI, 2.229);
+        a.carpet(.066, 1.382, 4.816, 1.846);
+        a.label(6.824, 2.788, 2.811, 2.16, '训练工单', -Math.PI / 2);
+        kit.facilities.push({ x: 4.846, z: 2.817, action: 'dispatch', label: '按顺序完成训练工单' });
+
         // Target poster and neon.
         kit.sign(root, '子弹谷仓 · 武器店', '全系枪械 • 弹药 • 防弹衣  (按 E 购买 / 击杀或瞄准店员抢店)', '#ffb347', 5.2, 1.2, 0, 2.6, -4.85);
         kit.sign(root, '武装自卫', '敢抢劫店员就会开枪反击', '#ff5a4a', 2.4, 0.8, 5.5, 2.3, -4.85);
@@ -112,6 +121,7 @@ export function createGunStoreInterior(store: StoreDef, slot: number): StoreInte
 
         return {
           root,
+          map: kit.floorMap(ROOM, layout),
           dispose() {
             root.removeFromParent();
             kit.dispose();

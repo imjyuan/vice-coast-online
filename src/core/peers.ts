@@ -11,7 +11,7 @@ import type { DamageInfo, Entity, IPed, IVehicle, PedBrain, V3, VehicleDriver } 
 import type { CrimeType } from './Events';
 import type { Blip, WantedState } from './GameState';
 
-export type VehicleArchetypeId = 'sedan' | 'sports' | 'muscle' | 'suv' | 'pickup' | 'van' | 'taxi' | 'police' | 'swat';
+export type VehicleArchetypeId = 'scooter' | 'sedan' | 'sports' | 'muscle' | 'suv' | 'pickup' | 'van' | 'taxi' | 'police' | 'swat';
 
 export type WeaponId = 'fists' | 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'sniper';
 
@@ -118,8 +118,11 @@ export interface IParticlesPeer {
   emit(id: ParticleEffectId, position: V3, opts?: { direction?: V3; end?: V3; scale?: number; color?: number }): void;
 }
 
+/** Elevator destination. The waypoint is its street door until the selected level is reached. */
+export interface FloorTarget { address: string; stop: string; name: string }
 export interface INavigationPeer {
-  setWaypoint(pos: V3 | null): void;
+  setWaypoint(pos: V3 | null, arrivalRadius?: number, floor?: FloorTarget): void;
+  readonly floorTarget?: FloorTarget;
   readonly waypoint: V3 | null;
   addBlip(blip: Blip): void;
   removeBlip(id: string): void;

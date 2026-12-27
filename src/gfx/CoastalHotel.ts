@@ -1,7 +1,8 @@
 import { Config } from '../core/Config';
 import { Random } from '../core/Random';
 import type { BuildContext, BuildingRecord } from './BuildingBuilder';
-import { NO_BOTTOM, SIDES_ONLY } from './GeometryBatch';
+import { NO_BOTTOM } from './GeometryBatch';
+import { skyline } from './Skyline';
 import { StreetFacade } from './StreetFacade';
 
 const BASE = Config.world.lotSurfaceY;
@@ -22,7 +23,7 @@ export function isOceanfront(lot: BuildingRecord): boolean {
 }
 
 /** The lot owns one unchanged collider. Everything here joins existing material batches. */
-export function buildCoastalHotel(ctx: BuildContext, lot: BuildingRecord): void {
+export function buildCoastalHotel(ctx: BuildContext, lot: BuildingRecord, roofDeck = false): void {
   const { x, z, w, d, h, facing } = lot;
   const rng = Random.fromString(`hotel:${x}:${z}`);
   const [wall, enamel, neon] = rng.pick(PALETTES);
@@ -60,16 +61,8 @@ export function buildCoastalHotel(ctx: BuildContext, lot: BuildingRecord): void 
   flat.addBox(x, BASE + 0.22, z, w + 0.12, 0.44, d + 0.12, enamel, { faces: NO_BOTTOM });
   flat.addBox(x, BASE + h, z, w + 0.65, 0.36, d + 0.65, IVORY, { topColor: 0xc2bdad });
   flat.addBox(x, BASE + h - 0.4, z, w + 0.22, 0.2, d + 0.22, enamel);
-  // A setback roof lantern gives the skyline depth without drawing windows on the roof.
-  const crown = style === 'spire' ? 4.2 : 2.2;
-  const cw = w * (style === 'liner' ? 0.67 : 0.46);
-  const cd = d * 0.5;
-  ctx.batches.layer(x, z, 'glass').addBox(x, BASE + h + crown / 2, z, cw, crown, cd, 0xc2edf2, { faces: SIDES_ONLY, uvScale: crown * 4 });
-  flat.addBox(x, BASE + h + crown, z, cw + 1, 0.33, cd + 1, IVORY);
-  if (style === 'spire') {
-    flat.addBox(x, BASE + h + crown + 0.9, z, cw * 0.65, 1.8, cd * 0.65, enamel, { faces: NO_BOTTOM });
-    ctx.batches.layer(x, z, 'neon').addBox(x, BASE + h + crown + 1.55, z, cw * 0.65 + 0.1, 0.14, cd * 0.65 + 0.1, neon, { faces: SIDES_ONLY });
-  }
+  // Only private rooflines receive a crown. Hotel terraces are walkable on the top slab.
+  if (!roofDeck) skyline(ctx, lot, style, enamel, neon);
 
   const span = front.width;
   front.trim(1.52, span, 3.04, 0.04, wall);

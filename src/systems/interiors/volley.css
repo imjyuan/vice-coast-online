@@ -1,0 +1,21 @@
+body[data-volley] > :not(#game,#sand-match,#fade,script,style) {visibility: hidden!important}
+#sand-match {
+  position: fixed; inset: 0; z-index: 36; pointer-events: none;
+  font: 600 clamp(12px,1.17vw,17px)/1.45 var(--font-ui);
+  color: #fff0d1; letter-spacing: .035em; text-align: center;
+}
+#sand-match > div, #sand-match p {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: 94vw; margin: 0; border-radius: .45em;
+  background: #092f3af5; box-shadow: 0 .22em .75em #04162932;
+}
+#sand-match > div {
+  top: 2.3vh; display: flex; align-items: center; gap: 1.1em; padding: .64em 1.3em;
+  border-top: 3px solid #ff9460; white-space: pre; font-variant-numeric: tabular-nums;
+}
+#sand-match strong { font-size: 1.18em; }
+#sand-match span { color: #9ff3d4; }
+#sand-match p { bottom: 2.6vh; padding: .55em 1.2em; background: #082635dd; }
+@media (max-width:620px) {
+  #sand-match > div { display: grid; gap: .13em; }
+}

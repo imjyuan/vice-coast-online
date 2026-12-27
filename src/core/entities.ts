@@ -167,6 +167,7 @@ export interface PedContext {
 export interface IPed extends Entity, IDamageable {
   readonly typeId: string;
   state: PedState;
+  social?: { motion: 'welcome' | 'talk' | 'dance'; until: number };
   brain: PedBrain;
   heading: number;
   health: number;

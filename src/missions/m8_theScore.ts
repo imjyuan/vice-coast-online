@@ -17,7 +17,7 @@ const LOOT_RADIUS = 6;
 const GETAWAY_MINUTES = 5;
 const HEAT_LEVEL = 5;
 
-/** 8 — The Score: Vice Rocks Jewelers with Jason, five stars, and a boat at the marina. */
+/** 8 — The Score: Vice Rocks Jewelers with Kai, five stars, and a boat at the marina. */
 export const m8: MissionDef = {
   id: story.id,
   name: story.name,
@@ -36,20 +36,20 @@ export const m8: MissionDef = {
     return [
       withCompanion(),
       cutscene(sceneOrbit('m8_start', safehouse, dialogue('m8_start'))),
-      goto(store, 6, 'Go to ~y~Vice Rocks Jewelers~y~ Downtown with Jason', { blip: 'jewelry' }),
+      goto(store, 6, '和凯一起前往 ~y~海洋珠宝行~y~', { blip: 'jewelry' }),
       enterStore(() => counter !== null, (ctx) => {
         counter = counterFrom(ctx);
         ensureGuards(ctx, counter, guards);
       }),
-      lootGrab(() => counter, LOOT_SECONDS, LOOT_RADIUS, 'Fill the bag at the ~y~counter~y~'),
+      lootGrab(() => counter, LOOT_SECONDS, LOOT_RADIUS, '到 ~y~柜台~y~ 前装满提包'),
       leaveStore(),
       action((ctx) => {
         ctx.game.wanted?.setLevel(HEAT_LEVEL);
         const spot = parkingNear(ctx.game, marina, 60);
         getaway = spawnVehicle(ctx, 'sports', spot.pos, spot.heading, { color: 0xf2f2f2 });
-        ctx.game.ui?.notify('Dominic: "Boat leaves the marina in five minutes. Move."', 'warning');
+        ctx.game.ui?.notify('多米尼克说船五分钟后就开，赶快去码头！', 'warning');
       }),
-      timed(goto(marina, 8, 'Get to the ~y~marina~y~ before the boat leaves', { blip: 'marina' }), GETAWAY_MINUTES * 60, 'the boat left without you'),
+      timed(goto(marina, 8, '在开船前赶到 ~y~罪恶海滩游艇码头~y~', { blip: 'marina' }), GETAWAY_MINUTES * 60, '船已经离港'),
       action((ctx) => {
         ctx.game.wanted?.clear('mission');
         if (ctx.game.systems.has('player') && ctx.game.player.isMounted) ctx.game.vehicles?.exitCurrent();
@@ -57,7 +57,7 @@ export const m8: MissionDef = {
         getaway = null;
       }),
       cutscene(sceneOrbit('m8_end', marina, dialogue('m8_end'))),
-      action((ctx) => ctx.game.ui?.card('custom', 'THE END — LEONIDA', ctx.fast ? MissionsConfig.cards.fastSeconds : 6)),
+      action((ctx) => ctx.game.ui?.card('custom', '罪恶海岸 · 终章', ctx.fast ? MissionsConfig.cards.fastSeconds : 6)),
     ];
   },
 };
@@ -84,7 +84,7 @@ function ensureGuards(ctx: MissionContext, counter: V3, guards: IPed[]): void {
 function enterStore(entered: () => boolean, onEnter: (ctx: MissionContext) => void) {
   let off: (() => void) | null = null;
   return custom({
-    text: 'Walk into the ~y~jewelry store~y~',
+    text: '进入 ~y~海洋珠宝行~y~',
     blipKind: 'jewelry',
     start(ctx) {
       if (ctx.game.state.interior === INTERIOR_ID) onEnter(ctx);
@@ -107,7 +107,7 @@ function enterStore(entered: () => boolean, onEnter: (ctx: MissionContext) => vo
 function leaveStore() {
   let left = false;
   return custom({
-    text: 'Get out of the ~y~store~y~',
+    text: '离开 ~y~珠宝行~y~',
     update(ctx) {
       if (ctx.game.state.interior !== INTERIOR_ID) left = true;
       return left ? 'done' : 'running';

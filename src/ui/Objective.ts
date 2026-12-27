@@ -14,7 +14,7 @@ export class Objective implements UiComponent {
   }
 
   update(state: GameState): void {
-    const text = state.objective;
+    const text = state.interior ? null : state.objective;
     if (text === this.last) return;
     this.last = text;
     if (!text) {

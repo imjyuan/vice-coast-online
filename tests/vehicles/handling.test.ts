@@ -176,3 +176,16 @@ describe('traffic light clock', () => {
     expect(out.yellow).toBe(false);
   });
 });
+
+it('brakes before changing direction in heavy vehicles, including a rolling reverse start', () => {
+  for (const id of ['suv','swat','van','pickup'] as const) {
+    for (const sign of [-1,1]) {
+      const s = {vf:sign * 7, vl:0, yawRate:0};
+      const c = controls(sign > 0 ? {brake:1} : {throttle:1});
+      stepHandling(s, VEHICLES[id], c, DT, true);
+      expect(s.vf * sign).toBeGreaterThan(0);
+      expect(Math.abs(s.vf)).toBeLessThanOrEqual(7 - VEHICLES[id].brake * DT);
+      expect(drive(id, 1.5, c, s).s.vf * sign).toBeLessThan(-1);
+    }
+  }
+});

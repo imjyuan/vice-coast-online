@@ -147,6 +147,7 @@ export class TrafficSystem implements GameSystem, ITrafficPeer, TrafficContext {
       if (car.position.distanceToSquared(ref) > despawn2) this.vehicles.despawn(car);
     }
 
+    if (this.game.state.interior) return;
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
       this.spawnTimer = T.spawnInterval;

@@ -36,6 +36,8 @@ export interface MissionContext {
   onCleanup(fn: () => void): void;
   /** True while the debug `complete` action drives the mission: cutscenes and waits end at once. */
   fast: boolean;
+  /** Rebuilding mission actors after loading a save. Keep the saved player location. */
+  readonly restoring?: boolean;
 }
 
 export interface MissionDef {

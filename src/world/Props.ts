@@ -2,7 +2,7 @@ import {
   BoxGeometry,
   Color,
   CylinderGeometry,
-  DynamicDrawUsage,
+  DoubleSide, DynamicDrawUsage, MeshStandardMaterial,
   Group,
   InstancedMesh,
   Matrix4,
@@ -12,9 +12,11 @@ import {
   type BufferGeometry,
   type Material,
 } from 'three';
+import type { CoastView } from '../gfx/CoastView';
 import type { Random } from '../core/Random';
+import { along, type Place } from './Places';
 import { GeometryBatch } from '../gfx/GeometryBatch';
-import { getMergedPropGeometry } from '../gfx/ModelAssets';
+import { fixture } from '../gfx/Atelier';
 import type { CityMaterials } from '../gfx/Materials';
 import { Groups, type Physics } from '../physics/Physics';
 import { buildCoconutPalm } from './city/BeachPlants';
@@ -36,8 +38,10 @@ export type PropKind =
   | 'umbrella'
   | 'cypress'
   | 'pump'
+  | 'lift' | 'patioPalm'
+  | 'flame' | 'lilac' | 'parterre' | 'hibiscus' | 'arbour'
   | 'lifeguard'
-  | 'cafeSet';
+  | 'cafeSet' | 'dune' | 'planter' | 'cabana' | 'scope' | 'mail' | 'promenadeLamp';
 
 interface PropDef {
   geometry: BufferGeometry;
@@ -48,7 +52,7 @@ interface PropDef {
   castShadow: boolean;
 }
 
-interface Instance {
+export interface PropInstance {
   x: number;
   y: number;
   z: number;
@@ -65,11 +69,18 @@ const UP = new Vector3(0, 1, 0);
  */
 export class Props {
   private readonly defs = new Map<PropKind, PropDef>();
-  private readonly instances = new Map<PropKind, Instance[]>();
+  private readonly instances = new Map<PropKind, PropInstance[]>();
   private readonly meshes = new Map<PropKind, InstancedMesh>();
   private lighting: ReturnType<typeof createStreetLighting> = null;
   /** nodeId -> signal lamp instance indices with their axis. */
   private readonly signals = new Map<number, { index: number; axis: 'ns' | 'ew' }[]>();
+  private readonly paint = new MeshStandardMaterial({ vertexColors: true, roughness: .803, side: DoubleSide });
+  private revision = -1;
+  private readonly anchor = new Vector3(Infinity, 0, Infinity);
+  private readonly ranges: {
+    mesh: InstancedMesh; min: number; max: number; items: { m: Matrix4; color: number }[];
+  }[] = [];
+
   private readonly tmpMatrix = new Matrix4();
   private readonly tmpQuat = new Quaternion();
   private readonly tmpPos = new Vector3();
@@ -112,14 +123,10 @@ export class Props {
     this.define('trafficPole', { geometry: tl.build(), material: flat, collider: { hx: 0.12, hy: 2.6, hz: 0.12, cy: 2.6 }, entity: E.metalProp, castShadow: true });
     this.define('signalLamp', { geometry: new BoxGeometry(0.22, 0.22, 0.06), material: this.materials.signal, entity: E.metalProp, castShadow: false });
 
-    this.define('palm', { geometry: buildCoconutPalm(), material: flat, collider: { hx: 0.28, hy: 3.6, hz: 0.28, cy: 3.6 }, entity: E.wood, castShadow: true });
+    const shape = (key: string) => fixture(key)?.geometry.clone();
+    this.define('palm', { geometry: shape('PalmSilhouette') ?? buildCoconutPalm(), material: this.paint, collider: { hx: 0.28, hy: 3.6, hz: 0.28, cy: 3.6 }, entity: E.wood, castShadow: true });
 
-    const bench = new GeometryBatch();
-    bench.addBox(0, 0.45, 0, 1.8, 0.08, 0.5, 0x7a5a3a);
-    bench.addBox(0, 0.8, -0.24, 1.8, 0.5, 0.06, 0x7a5a3a);
-    bench.addBox(-0.75, 0.22, 0, 0.08, 0.44, 0.5, 0x2c2c2c);
-    bench.addBox(0.75, 0.22, 0, 0.08, 0.44, 0.5, 0x2c2c2c);
-    this.define('bench', { geometry: bench.build(), material: flat, collider: { hx: 0.9, hy: 0.45, hz: 0.3, cy: 0.45 }, entity: E.wood, castShadow: true });
+    this.define('bench', { geometry: shape('ArcadeBench') ?? new BoxGeometry(1.8, .54, .6), material: this.paint, collider: { hx: 0.9, hy: 0.45, hz: 0.3, cy: 0.45 }, entity: E.wood, castShadow: true });
 
     const hydrant = new GeometryBatch();
     hydrant.addGeometry(new CylinderGeometry(0.14, 0.16, 0.7, 8), new Matrix4().makeTranslation(0, 0.35, 0), 0xc93a2e);
@@ -160,15 +167,8 @@ export class Props {
     container.addBox(0, 1.3, 0, 12.3, 2.3, 2.5, 0xe0e0e0);
     this.define('container', { geometry: container.build(), material: flat, collider: { hx: 6.1, hy: 1.3, hz: 1.22, cy: 1.3 }, entity: E.metalProp, castShadow: true });
 
-    const umbrellaGeo = getMergedPropGeometry('umbrella');
-    if (umbrellaGeo) {
-      this.define('umbrella', { geometry: umbrellaGeo, material: flat, collider: { hx: 0.14, hy: 1.1, hz: 0.14, cy: 1.1 }, entity: E.wood, castShadow: true });
-    } else {
-      const umbrella = new GeometryBatch();
-      umbrella.addGeometry(new CylinderGeometry(0.03, 0.03, 2.2, 5), new Matrix4().makeTranslation(0, 1.1, 0), 0xdddddd);
-      umbrella.addGeometry(new CylinderGeometry(0.05, 1.4, 0.5, 8), new Matrix4().makeTranslation(0, 2.1, 0), 0xffffff);
-      this.define('umbrella', { geometry: umbrella.build(), material: flat, collider: { hx: 0.14, hy: 1.1, hz: 0.14, cy: 1.1 }, entity: E.wood, castShadow: true });
-    }
+    this.define('umbrella', { geometry: shape('ParasolSea') ?? new CylinderGeometry(.06, 1.45, .6, 8).translate(0, 2, 0), material: this.paint,
+      collider: { hx: .13, hy: 1.1, hz: .13, cy: 1.1 }, entity: E.wood, castShadow: true });
 
     const cypress = new GeometryBatch();
     cypress.addGeometry(new CylinderGeometry(0.25, 0.55, 9, 6), new Matrix4().makeTranslation(0, 4.5, 0), 0x5a4633);
@@ -182,38 +182,33 @@ export class Props {
     pump.addBox(0, 0.1, 0, 1.2, 0.2, 0.8, 0x777777);
     this.define('pump', { geometry: pump.build(), material: flat, collider: { hx: 0.5, hy: 0.9, hz: 0.3, cy: 0.9 }, entity: E.metalProp, castShadow: true });
 
-    const lifeguardGeo = getMergedPropGeometry('lifeguard');
-    if (lifeguardGeo) {
-      this.define('lifeguard', { geometry: lifeguardGeo, material: flat, collider: { hx: 1.4, hy: 2.2, hz: 1.5, cy: 2.2 }, entity: E.wood, castShadow: true });
-    } else {
-      const lifeguard = new GeometryBatch();
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) lifeguard.addBox(sx * 1.1, 1.2, sz * 1.1, 0.16, 2.4, 0.16, 0xd8c8a8);
-      lifeguard.addBox(0, 2.5, 0, 2.8, 0.15, 2.8, 0xd8c8a8);
-      lifeguard.addBox(0, 3.5, 0, 2.6, 1.9, 2.6, 0xf7a8c4);
-      lifeguard.addGableRoof(0, 4.45, 0, 3.0, 3.0, 0.8, 0x35e6ff);
-      this.define('lifeguard', { geometry: lifeguard.build(), material: flat, collider: { hx: 1.3, hy: 2.2, hz: 1.3, cy: 2.2 }, entity: E.wood, castShadow: true });
-    }
-
-    const cafeGeo = getMergedPropGeometry('cafe_set');
-    if (cafeGeo) {
-      this.define('cafeSet', { geometry: cafeGeo, material: flat, collider: { hx: 0.75, hy: 0.45, hz: 0.55, cy: 0.45 }, entity: E.wood, castShadow: true });
-    } else {
-      const cafe = new GeometryBatch();
-      cafe.addGeometry(new CylinderGeometry(0.5, 0.5, 0.06, 10), new Matrix4().makeTranslation(0, 0.72, 0), 0x8a5a36);
-      cafe.addGeometry(new CylinderGeometry(0.05, 0.2, 0.7, 6), new Matrix4().makeTranslation(0, 0.35, 0), 0x2c2e33);
-      this.define('cafeSet', { geometry: cafe.build(), material: flat, collider: { hx: 0.55, hy: 0.4, hz: 0.55, cy: 0.4 }, entity: E.wood, castShadow: true });
-    }
+    const outdoor = (key: PropKind, name: string, hx: number, hy: number, hz: number, shadow = true) => {
+      this.define(key, { geometry: shape(name) ?? new BoxGeometry(hx * 2, hy * 2, hz * 2).translate(0, hy, 0),
+        material: this.paint, collider: hx ? { hx, hy, hz, cy: hy } : undefined, entity: E.wood, castShadow: shadow });
+    };
+    outdoor('lift', 'SkyLift', 2.16, 2.128, 1.415);
+    outdoor('patioPalm','PatioPalm',.587,.372,.587);
+    outdoor('flame', 'FlameTree', .277, 1.26, .277);
+    outdoor('lilac', 'Jacaranda', .277, 1.26, .277);
+    outdoor('parterre', 'GardenParterre', 0, 0, 0, false);
+    outdoor('hibiscus', 'HibiscusBorder', 0, 0, 0);
+    outdoor('arbour', 'GardenArbour', 0, 0, 0);
+    outdoor('lifeguard', 'RescueBay', 1.395, 2.207, 1.489);
+    outdoor('cafeSet', 'TerraceSet', 1.076, .423, .374);
+    outdoor('dune', 'DunePatch', 0, 0, 0, false);
+    outdoor('planter', 'StoneBed', 1.385, .375, .393);
+    outdoor('cabana', 'Cabanita', 1.58, .392, 1.386);
+    outdoor('scope', 'Binoculars', .271, .821, .267);
+    outdoor('mail', 'Mailbox', .351, .836, .332);
+    outdoor('promenadeLamp', 'BoulevardLamp', .177, 1.889, .173);
   }
+
+  locations(kind: PropKind): readonly PropInstance[] { return this.instances.get(kind) ?? []; }
 
   add(kind: PropKind, x: number, y: number, z: number, rotY = 0, scale = 1, color = 0xffffff): number {
     const list = this.instances.get(kind);
     if (!list) throw new Error(`unknown prop kind ${kind}`);
     list.push({ x, y, z, rotY, scale, color });
-    const def = this.defs.get(kind) as PropDef;
-    if (def.collider) {
-      const c = def.collider;
-      this.physics.addStaticCuboid({ x, y: y + c.cy * scale, z }, { x: c.hx * scale, y: c.hy * scale, z: c.hz * scale }, { entity: def.entity, groups: Groups.STATIC, rotationY: rotY });
-    }
     return list.length - 1;
   }
 
@@ -257,20 +252,109 @@ export class Props {
     return this.instances.get(kind)?.length ?? 0;
   }
 
-  build(parent: Group): Mesh[] {
+  /** Leave a clear approach on both sides of the threshold. Slide a tree or
+   * lamp along its sidewalk before creating either the mesh or the collider. */
+  private clearDoors(places: readonly Place[]): void {
+    const lamps = this.instances.get('lampGlow')!;
+    const near = (p: Place, x: number, z: number): boolean => {
+      const dx = x - p.door.x, dz = z - p.door.z;
+      // Keep the zebra crossing and the framed view from the promenade open.
+      if (p.venue === 'villa' && dx > -2 && dx < 32 && Math.abs(dz) < 3.38) return true;
+      if (dx * dx + dz * dz > 30) return false;
+      const s = Math.sin(p.doorHeading), c = Math.cos(p.doorHeading);
+      const along = dx * s + dz * c;
+      return Math.abs(dx * c - dz * s) < 2.87 && along >= -1.3 && along < 3.1;
+    };
+    const neighbours = ['lampPost', 'palm', 'bench', 'hydrant', 'dumpster', 'planter', 'scope', 'mail', 'promenadeLamp', 'cafeSet'] as const;
+    for (const kind of neighbours) {
+      for (const [index, prop] of this.instances.get(kind)!.entries()) {
+        if (prop.y > 6) continue;
+        const p = places.find(q => near(q, prop.x, prop.z));
+        if (!p) continue;
+        const tx = Math.cos(p.doorHeading), tz = -Math.sin(p.doorHeading);
+        const offset = tx * (prop.x - p.door.x) + tz * (prop.z - p.door.z);
+        const sign = Math.sign(offset) || 1;
+        for (const dist of [3.7, -3.7, 5, -5, 6.15, -6.15, 8.7, -8.7]) {
+          const delta = dist * sign - offset;
+          const x = prop.x + tx * delta, z = prop.z + tz * delta;
+          if (places.some(q => near(q, x, z))) continue;
+          if (neighbours.some(k => this.instances.get(k)!.some(o => o !== prop && Math.abs(prop.y - o.y) < 2 && (x - o.x) ** 2 + (z - o.z) ** 2 < 2.56))) continue;
+          prop.x = x;
+          prop.z = z;
+          if (kind === 'lampPost') {
+            lamps[index].x += tx * delta;
+            lamps[index].z += tz * delta;
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  build(parent: Group, places: readonly Place[] = []): Mesh[] {
+    this.clearDoors(places);
+    // Street mailboxes share the same rendered instances, collider, interaction
+    // and directions as the promenade boxes. Install after clearing the entrance.
+    for (const place of places) {
+      if (place.venue !== 'post') continue;
+      const box = along(place, -2.388, 1.072 - place.setback);
+      this.add('mail', box.x, box.y, box.z, place.doorHeading + .19);
+    }
     const out: Mesh[] = [];
     for (const [kind, def] of this.defs) {
-      const list = this.instances.get(kind) as Instance[];
+      const list = this.instances.get(kind) as PropInstance[];
       if (list.length === 0) continue;
       const mesh = new InstancedMesh(def.geometry, def.material, list.length);
+      const range = (key: string, target: InstancedMesh, min: number, max: number) => {
+        target.name = 'props:' + key;
+        target.frustumCulled = false;
+        target.count = 0;
+        const group = { mesh: target, min: min * min, max: max * max, items: [] as { m: Matrix4; color: number }[] };
+        this.ranges.push(group);
+        return group;
+      };
+      const distance: Partial<Record<PropKind, number>> = {
+        palm: 360, umbrella: 116, cabana: 272, dune: 92, lifeguard: 356, lift:245, patioPalm:84, flame: 236, lilac: 236, parterre: 325, arbour: 229, hibiscus: 105,
+      };
+      const far = def.material === this.paint ? range(kind, mesh, 0, distance[kind] ?? 122) : undefined;
+      const extra = kind === 'palm' ? fixture('RoyalPalm') : kind === 'umbrella' ? fixture('ParasolSun') : kind === 'lifeguard' ? fixture('RescueSun') : undefined;
+      const alt = extra && far ? range(extra.name, new InstancedMesh(extra.geometry, this.paint, list.length), 0,
+        kind === 'palm' ? 69 : Math.sqrt(far.max)) : undefined;
+      if (alt && far) {
+        if (kind === 'palm') far.min = alt.max;
+        alt.mesh.castShadow = true;
+        alt.mesh.receiveShadow = true;
+        parent.add(alt.mesh);
+        out.push(alt.mesh);
+      }
+      const shade = kind === 'umbrella' && fixture('ParasolFar');
+      const distant = shade && far ? range('parasolFar', new InstancedMesh(shade.geometry, this.paint, list.length), 116, 496) : undefined;
+      if (distant) {
+        parent.add(distant.mesh);
+        out.push(distant.mesh);
+      }
       mesh.name = `props:${kind}`;
-      mesh.castShadow = def.castShadow;
+      mesh.castShadow = def.castShadow && (kind !== 'palm' || !alt);
       mesh.receiveShadow = def.castShadow;
       list.forEach((inst, i) => {
+        if (def.collider) {
+          const { x, y, z, scale, rotY } = inst;
+          const c = def.collider;
+          this.physics.addStaticCuboid({ x, y: y + c.cy * scale, z },
+            { x: c.hx * scale, y: c.hy * scale, z: c.hz * scale },
+            { entity: def.entity, groups: Groups.STATIC, rotationY: rotY });
+        }
         this.tmpQuat.setFromAxisAngle(UP, inst.rotY);
         this.tmpPos.set(inst.x, inst.y, inst.z);
         this.tmpScale.setScalar(inst.scale);
         this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+        if (far) {
+          const entry = { m: this.tmpMatrix.clone(), color: inst.color };
+          if (distant) distant.items.push(entry);
+          if (alt && (kind === 'palm' || (i % 3 === 0))) alt.items.push(entry);
+          if (!alt || kind === 'palm' || i % 3 !== 0) far.items.push(entry);
+          return;
+        }
         mesh.setMatrixAt(i, this.tmpMatrix);
         mesh.setColorAt(i, this.tmpColor.set(inst.color));
       });
@@ -279,7 +363,7 @@ export class Props {
         mesh.instanceColor.needsUpdate = true;
         if (kind === 'signalLamp') mesh.instanceColor.setUsage(DynamicDrawUsage);
       }
-      mesh.computeBoundingSphere();
+      if (!far) mesh.computeBoundingSphere();
       parent.add(mesh);
       this.meshes.set(kind, mesh);
       out.push(mesh);
@@ -290,6 +374,29 @@ export class Props {
       out.push(this.lighting);
     }
     return out;
+  }
+
+  /** Submit only nearby, detailed landscaping. Other instances never change
+   * order because the traffic controller addresses their original slot. */
+  updateView(view: Vector3, cone?: CoastView): void {
+    const revision=cone?.revision ?? 0;
+    if (revision===this.revision && (this.anchor.x - view.x) ** 2 + (this.anchor.z - view.z) ** 2 < 16) return;
+    this.revision=revision;
+    this.anchor.copy(view);
+    for (const { mesh, min, max, items } of this.ranges) {
+      let i = 0;
+      for (const { m, color } of items) {
+        const dx=m.elements[12]-view.x, dz=m.elements[14]-view.z;
+        const d=dx*dx+dz*dz;
+        if (d < min || d >= max || (cone && !cone.includes(dx,dz,23))) continue;
+        mesh.setMatrixAt(i, m);
+        mesh.setColorAt(i++, this.tmpColor.setHex(color));
+      }
+      mesh.count = i;
+      mesh.visible = i > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
   }
 
   setNight(night01: number): void {
@@ -309,6 +416,13 @@ export class Props {
 
   dispose(): void {
     this.disposeLighting();
+    this.paint.dispose();
+    for (const { mesh } of this.ranges) {
+      if (this.defs.has(mesh.name.slice(6) as PropKind)) continue;
+      mesh.removeFromParent();
+      mesh.dispose();
+    }
+    this.ranges.length = 0;
     for (const mesh of this.meshes.values()) {
       mesh.parent?.remove(mesh);
       mesh.dispose();

@@ -1,8 +1,9 @@
 import {
-  BoxGeometry, Color, CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh,
+  BoxGeometry, Color, CylinderGeometry, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, Sphere, TorusGeometry, Vector3,
 } from 'three';
 import type { Collider } from '@dimforge/rapier3d-compat';
+import { fixture } from '../../gfx/Atelier';
 import { Config } from '../../core/Config';
 import { GeometryBatch } from '../../gfx/GeometryBatch';
 import type { Physics } from '../../physics/Physics';
@@ -16,14 +17,21 @@ const IVORY = 0xffefd1, CORAL = 0xef624b, TEAL = 0x087e84;
 const GOLD = 0xffba55, MINT = 0x38ffdc;
 const PAINT = [0xff593f, 0x17bbc0, 0xffac33, 0xf2608b];
 
-/** Non-rideable observation wheel on its own pier. Six batches, including all running lights. */
+export const LANDING = { x: X, y: 1.55, z: Z + 6.75 };
+/** Timed wheel with a gravity-level seat for each open cabin. */
 export class PierWheel {
   private readonly root = new Group();
   private readonly rotor = new Group();
   private readonly cabins: InstancedMesh;
   private readonly trim: InstancedMesh;
   private readonly steel = new MeshStandardMaterial({ vertexColors: true, metalness: 0.18, roughness: 0.49 });
-  private readonly glass = new MeshStandardMaterial({ vertexColors: true, metalness: 0.34, roughness: 0.21 });
+  private readonly glass = new MeshStandardMaterial({ vertexColors: true, metalness: .09, roughness: .49, side: DoubleSide });
+  private readonly reusable = new Set<Mesh['geometry']>();
+  private phase = 0;
+  private speed = Math.PI / 58;
+  private last = 0;
+  private passenger = -1;
+  private start = 0;
   private readonly lamps = new MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   private readonly matrix = new Matrix4();
   private readonly colliders: Collider[] = [];
@@ -37,7 +45,7 @@ export class PierWheel {
 
     const frame = new GeometryBatch(), fixedLights = new GeometryBatch();
     const wheel = new GeometryBatch(), lights = new GeometryBatch();
-    const car = new GeometryBatch(), bands = new GeometryBatch();
+
 
     // Build beams in the XY plane. The static support struts use the same transforms for Rapier.
     const unit = new BoxGeometry();
@@ -129,23 +137,30 @@ export class PierWheel {
     }
     unit.dispose();
 
-    // Faceted smoked glazing with mullions, a domed roof and tapered lower shell.
-    const shell = (batch: GeometryBatch, y: number, top: number, bottom: number, h: number, tint: number): void => {
-      const shape = new CylinderGeometry(top, bottom, h, 8);
-      batch.addGeometry(shape, transform.makeTranslation(0, y, 0), tint);
-      shape.dispose();
-    };
-    car.addBox(0, -0.21, 0, 0.22, 0.42, 0.32, TEAL);
-    shell(car, -0.46, 0.58, 1.14, 0.25, IVORY);
-    shell(bands, -0.62, 1.15, 1.15, 0.13, 0xffffff);
-    shell(car, -1.21, 1.03, 1.03, 1.08, 0x226180);
-    for (let i = 0; i < 8; i++) {
-      car.addBox(1.02 * Math.cos(2 * STEP * i), -1.21, 1.02 * Math.sin(2 * STEP * i), 0.082, 1.1, 0.082, IVORY);
+    const gate = fixture('WheelLanding');
+    if (gate) {
+      const machine = new Mesh(gate.geometry, this.glass);
+      machine.castShadow = machine.receiveShadow = true;
+      machine.position.set(0, LANDING.y, 6.75);
+      this.reusable.add(gate.geometry);
+      this.root.add(machine);
     }
-    shell(car, -1.77, 1.1, 1.1, 0.11, IVORY);
-    shell(bands, -1.99, 1.1, 0.97, 0.34, 0xffffff);
-    shell(car, -2.24, 0.98, 0.76, 0.17, IVORY);
-
+    for (const s of [-1, 1]) {
+      this.colliders.push(physics.addStaticCuboid({ x: X + s * 1.844, y: 2.184, z: LANDING.z - .94 },
+        { x: .285, y: .631, z: 1.22 }, { entity: entities.metalProp }));
+      // Perimeter railings line the deck but keep the boarding lane open.
+      const fence = (x: number, z: number, w: number, d: number) => {
+        for (const h of [1.91, 2.46]) frame.addBox(x, h, z, w, .092, d, h < 2 ? IVORY : TEAL);
+        this.colliders.push(physics.addStaticCuboid({ x: X + x, y: 2, z: Z + z },
+          { x: w / 2, y: .5, z: d / 2 }, { entity: entities.metalProp }));
+      };
+      fence(s * 9.76, -.25, .12, 15.24);
+      for (let j = 0; j <= 8; j++) {
+        frame.addBox(s * 9.76, 2, -7.87 + j * 1.88, .135, 1.071, .11, IVORY);
+        frame.addBox(s * 1.204 * j, 2, -7.856, .135, 1.071, .11, IVORY);
+      }
+      if (s === 1) fence(0, -7.856, 19.53, .12);
+    }
     const add = (group: Group, batch: GeometryBatch, luminous: boolean): void => {
       const mesh = new Mesh(batch.build(), luminous ? this.lamps : this.steel);
       mesh.castShadow = mesh.receiveShadow = !luminous;
@@ -155,8 +170,14 @@ export class PierWheel {
     add(this.root, fixedLights, true);
     add(this.rotor, wheel, false);
     add(this.rotor, lights, true);
-    this.cabins = new InstancedMesh(car.build(), this.glass, COUNT);
-    this.trim = new InstancedMesh(bands.build(), this.lamps, COUNT);
+    const shell = fixture('SunCabin'), bands = fixture('CabinBands');
+    if (shell) this.reusable.add(shell.geometry);
+    if (bands) this.reusable.add(bands.geometry);
+    // Physics-only builds can run without a GLTF loader.
+    const seat = shell?.geometry ?? new CylinderGeometry(1.03, .84, .45, 12).translate(0, -2.44, 0);
+    const cover = bands?.geometry ?? new CylinderGeometry(.54, 1.12, .34, 12).translate(0, -.49, 0);
+    this.cabins = new InstancedMesh(seat, this.glass, COUNT);
+    this.trim = new InstancedMesh(cover, this.lamps, COUNT);
     for (let i = 0; i < COUNT; i++) this.trim.setColorAt(i, new Color(PAINT[i % PAINT.length]));
     for (const mesh of [this.cabins, this.trim]) {
       mesh.position.y = Y;
@@ -168,8 +189,27 @@ export class PierWheel {
     this.update(0, 0);
   }
 
+  board(): void {
+    this.passenger = Math.round((-Math.PI / 2 - this.phase) / STEP);
+    this.passenger = ((this.passenger % COUNT) + COUNT) % COUNT;
+    this.start = this.phase;
+  }
+
+  disembark(): void { this.passenger = -1; }
+  get progress(): number { return Math.min(1, (this.phase - this.start) / (Math.PI * 2)); }
+
+  seat(out: { x: number; y: number; z: number }): void {
+    const a = this.phase + this.passenger * STEP;
+    out.x = X + RADIUS * Math.cos(a);
+    out.y = Y + RADIUS * Math.sin(a) - 2.272;
+    out.z = Z - .241;
+  }
+
   update(elapsed: number, night01: number): void {
-    const phase = elapsed * Math.PI / 58;
+    const dt = Math.max(0, elapsed - this.last);
+    this.last = elapsed;
+    this.speed += (Math.PI / (this.passenger < 0 ? 58 : 24) - this.speed) * (1 - Math.exp(-1.8 * dt));
+    const phase = this.phase += this.speed * dt;
     this.rotor.rotation.z = phase;
     this.lamps.color.setScalar(0.74 + 1.18 * night01);
     // World-aligned translations keep each cabin upright as its pin orbits the axle.
@@ -185,7 +225,7 @@ export class PierWheel {
   dispose(): void {
     this.root.removeFromParent();
     this.root.traverse((object) => {
-      if (object instanceof Mesh) object.geometry.dispose();
+      if (object instanceof Mesh && !this.reusable.has(object.geometry)) object.geometry.dispose();
       if (object instanceof InstancedMesh) object.dispose();
     });
     this.steel.dispose();

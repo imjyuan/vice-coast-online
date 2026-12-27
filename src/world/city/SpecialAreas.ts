@@ -1,20 +1,22 @@
-import { Box3, Group, Mesh, PointLight, Vector3 } from 'three';
+import { Group, Mesh, PointLight } from 'three';
 import { Config } from '../../core/Config';
 import type { Random } from '../../core/Random';
 import { DISTRICT_BY_ID } from '../../data/districts';
-import { addBuilding, type BuildContext, type Lot } from '../../gfx/BuildingBuilder';
-import { cloneModelScene, cloneScaledToHeight, getMergedPropGeometry } from '../../gfx/ModelAssets';
+import type { BuildContext, BuildingRecord, Lot } from '../../gfx/BuildingBuilder';
 import type { CityMaterials } from '../../gfx/Materials';
 import { Groups, type Physics } from '../../physics/Physics';
 import type { Props } from '../Props';
 import type { RoadGraph } from '../RoadGraph';
+import { plantGarden } from './TideGardens';
 import { buildBeachPier } from './BeachPier';
-import { addPlanter } from './BeachPlants';
-import { addCabana, addRescueFlag, beachGeometry } from './BeachResort';
+import { buildCoastalHotel } from '../../gfx/CoastalHotel';
+import { beachGeometry } from './BeachResort';
 import { BEACH_X } from './Ground';
+import { BEACON } from './BeaconSite';
 import type { ChunkBatches } from './ChunkBatches';
-import { buildSailboats } from './Sailboats';
 import type { StaticEntities } from './StaticEntities';
+
+import { RESCUE_STATIONS } from '../Places';
 
 const W = Config.world;
 const LOT_Y = W.lotSurfaceY;
@@ -34,17 +36,18 @@ export interface SpecialAreaOptions {
  * Vice Beach, its boardwalk and pier, the villa plaza and bayfront hotels,
  * plus street furniture along every sidewalk.
  */
-export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; buildings: number } {
+export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; records: BuildingRecord[] } {
   const { batches, physics, entities, props, rng, materials, parent, graph } = opts;
   const ctx: BuildContext = { batches, physics, entities };
   const meshes: Mesh[] = [];
-  let buildings = 0;
+  const records: BuildingRecord[] = [];
 
   beach();
   villaPlaza();
+  plantGarden(opts);
   bayfront();
   streetFurniture();
-  return { meshes, buildings };
+  return { meshes, records };
 
   function beach(): void {
     // Sand strip east of the boardwalk down to the water line.
@@ -71,26 +74,11 @@ export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; b
       props.add('palm', 871 + rng.range(-0.5, 0.5), 0.12, z + rng.range(-3, 3), rng.range(0, 6.28), rng.range(0.85, 1.15));
       if (rng.chance(0.35)) props.add('bench', 877, 0.12, z + 5, Math.PI / 2);
     }
-    for (const z of [-350, -200, -50, 25, 100, 250]) {
+    for (const z of RESCUE_STATIONS) {
       props.add('lifeguard', 915, 0, z, Math.PI / 2);
-      addRescueFlag(batches.layer(915, z, 'flat'), 915, z);
+      props.add('scope', 916.1, 0, z - 3.764, Math.PI / 2);
     }
-    // Coastal scooter parked near the beach spawn (matches reference video).
-    for (const [sx, sz, rot] of [
-      [904.5, 30, -0.35],
-      [848.0, 56, 1.4],
-    ] as const) {
-      const scooter = cloneModelScene('scooter');
-      if (scooter) {
-        scooter.position.set(sx, 0.03, sz);
-        scooter.rotation.y = rot;
-        scooter.updateMatrixWorld(true);
-        parent.add(scooter);
-        physics.addStaticCuboid({ x: sx, y: 0.55, z: sz }, { x: 0.4, y: 0.5, z: 0.9 }, { entity: entities.metalProp, rotationY: rot });
-      }
-    }
-    const hasCustomUmbrella = Boolean(getMergedPropGeometry('umbrella'));
-    const umbrellaColors = hasCustomUmbrella ? [0xffffff, 0xffeedb, 0xffd5e9, 0xb5f7ff] : [0xff7167, 0x23bcc5, 0xffbd42, 0xfff5dc];
+    const umbrellaColors = [0xffffff, 0xffeedb, 0xffdfdc, 0xd5fbff];
     // Staggered pairs with space around the pier, the lifeguard stairs, spawn
     // and the beach race checkpoint. The loungers face the ocean (+X).
     for (let i = 0; i < 90; i++) {
@@ -98,7 +86,11 @@ export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; b
       const isOuter = i % 2 === 0;
       const center = bay === 1 ? 15 : bay === 2 ? 22 : (bay - 0.5) * 18;
       const scatter = Math.abs(center) > 35 ? 5.8 : 1.24;
-      const z = center + rng.range(-scatter, scatter);
+      const offsetZ = center + rng.range(-scatter, scatter);
+      // Keep the full width of the boardwalk approach free, without moving
+      // the other beach furniture or advancing the shared city RNG.
+      const z = isOuter && Math.abs(offsetZ - BEACON.z) < 7
+        ? BEACON.z + (offsetZ < BEACON.z ? -7 : 7) : offsetZ;
       const x = isOuter ? rng.range(921, 928) : rng.range(895, 900);
       props.add('umbrella', x, 0, z, Math.PI / 2 + rng.range(-0.44, 0.44), rng.range(0.93, 1.18), rng.pick(umbrellaColors));
     }
@@ -121,21 +113,31 @@ export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; b
     // Keep the crosswalk exits open.
     for (let bz = -180; bz <= 220; bz += 32) {
       if ([14, 50, 86].some((crossing) => Math.abs(crossing - bz) < 4)) continue;
-      addPlanter(batches.layer(870, bz, 'flat'), 869.6, bz);
+      props.add('planter', 869.61, .125, bz, Math.PI / 2);
     }
-    const cabanaColors = [0x1ba6ae, 0xf67369, 0xf2b23e];
+    // Keep all of this decorative scatter off the game RNG so parked vehicles stay put.
     const cabanas = [-128, -61, 20, 42, 83, 161];
-    cabanas.forEach((z, i) => {
-      addCabana(batches.layer(890, z, 'flat'), 890, z, cabanaColors[i % cabanaColors.length]);
+    cabanas.forEach((z) => {
+      props.add('cabana', 890, 0, z, Math.PI / 2);
+      props.add('dune', 887.1, 0, z - 1.84, .615, 1.11);
+      props.add('dune', 888.72, 0, z + 2.68, -.332);
       props.add('palm', 886.4, 0, z + 3.2, rng.range(0, 6.28), rng.range(0.95, 1.25));
     });
 
-    buildSailboats(batches);
+    for (let i = -25; i <= 25; i++) {
+      const z = 8 + i * 15.67;
+      if ([0, 14, 50, 86].some(exit => Math.abs(z - exit) < 4)) continue;
+      props.add('dune', 879.63, .003, z, Math.PI / 2, 1.37);
+      props.add('dune', 880.47, .005, z + .68, 1.04, .923);
+      if (i % 3 === 0) props.add('promenadeLamp', 877.376, .12, z, Math.PI / 2);
+      if (i % 5 === 2) props.add('mail', 870.86, .12, z + 1.734, Math.PI / 2);
+    }
+    for (const z of [-280, -122, -39, 31, 108, 307]) props.add('scope', 877.34, .12, z, Math.PI / 2);
   }
 
   function villaPlaza(): void {
     // Reserved Ocean Drive block (x: 760..860, z: 0..100) — coastal plaza + enterable 2-story Villa.
-    batches.layer(810, 50, 'concrete').addQuad(770, 10, 850, 90, LOT_Y, 0xdfd8c8, 10);
+    // The shared lot slab already supplies the plaza paving.
     physics.addStaticCuboid(
       { x: 810, y: LOT_Y - 0.15, z: 50 },
       { x: 40, y: 0.15, z: 40 },
@@ -157,13 +159,6 @@ export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; b
     const vx = 834;
     const vy = 0.05;
     const vz = 50;
-    const villa = cloneModelScene('beach_villa');
-    if (villa) {
-      villa.position.set(vx, vy, vz);
-      villa.updateMatrixWorld(true);
-      parent.add(villa);
-    }
-
     const boxCol = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, entity = entities.building): void => {
       physics.addStaticCuboid(
         { x: (x0 + x1) * 0.5, y: (y0 + y1) * 0.5, z: (z0 + z1) * 0.5 },
@@ -211,58 +206,17 @@ export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; b
     light2F.position.set(vx + 1.0, vy + 7.0, vz + 1.0);
     parent.add(light1F, light2F);
 
-    const decor = batches.layer(vx, vz, 'flat');
-    // 1F & 2F woven area rugs
-    decor.addBox(vx + 1.2, vy + 0.06, vz + 4.5, 4.8, 0.04, 4.6, 0x2f6d78);
-    decor.addBox(vx + 2.0, vy + 4.06, vz + 4.0, 4.4, 0.04, 4.4, 0x3b7a82);
-    // Framed wall art on back wall (1F & 2F)
-    for (const [py, pz] of [
-      [vy + 2.1, vz + 3.5],
-      [vy + 2.1, vz - 2.5],
-      [vy + 5.9, vz + 2.0],
-      [vy + 5.9, vz - 3.0],
-    ]) {
-      decor.addBox(vx - 9.52, py, pz, 0.08, 1.4, 2.2, 0x5c3c24);
-      decor.addBox(vx - 9.46, py, pz, 0.04, 1.1, 1.9, 0xf27457);
+    for (const [x, y, z, rotY] of [[3.385, .05, 3.333, -.876], [3.375, .05, 5.533, -2.078],
+      [4.385, 4.05, 2.633, -.876], [4.375, 4.05, 4.833, -2.078], [11.481, 4.05, -5.534, Math.PI / 2],
+      [11.481, 4.05, 5.534, Math.PI / 2]]) {
+      physics.addStaticCuboid({ x: vx + x, y: vy + y + .44, z: vz + z }, { x: .447, y: .44, z: .452 }, { entity: entities.wood, rotationY: rotY });
     }
-    // Potted indoor plants (1F & 2F corners)
-    for (const [px, py, pz] of [
-      [vx + 8.4, vy + 0.05, vz + 7.4],
-      [vx + 8.4, vy + 0.05, vz - 7.4],
-      [vx - 8.4, vy + 0.05, vz + 7.6],
-      [vx + 8.4, vy + 4.05, vz + 7.4],
-      [vx - 8.4, vy + 4.05, vz - 3.6],
-    ]) {
-      decor.addBox(px, py + 0.25, pz, 0.5, 0.5, 0.5, 0x7c5338);
-      decor.addBox(px, py + 0.85, pz, 0.85, 0.75, 0.85, 0x2d7a36);
+    for (const y of [.05, 4.05]) {
+      const x = y < 1 ? 1 : 2, z = (y < 1 ? 5.7 : 5) - 1.366;
+      boxCol(vx + x - .69, vx + x + .69, vy + y, vy + y + .485, vz + z - .35, vz + z + .35, entities.wood);
     }
-    // 2F Ocean-view balcony lounge chairs
-    for (const bz of [vz - 5.5, vz + 5.5]) {
-      decor.addBox(vx + 11.6, vy + 4.25, bz, 1.2, 0.36, 1.0, 0x7c5338);
-      decor.addBox(vx + 11.6, vy + 4.48, bz, 1.0, 0.10, 0.9, 0xf26b80);
-      decor.addBox(vx + 11.1, vy + 4.75, bz, 0.22, 0.5, 0.9, 0xf26b80);
-    }
-
-    // High-detail Three.js open-source interior props inside the Villa (SheenChair, BoomBox)
-    const placeVillaProp = (key: 'decor_chair' | 'decor_boombox', h: number, px: number, py: number, pz: number, rotY = 0): void => {
-      const m = cloneScaledToHeight(key, h);
-      if (!m) return;
-      m.position.set(px, py, pz);
-      m.rotation.y = rotY;
-      m.updateMatrixWorld(true);
-      parent.add(m);
-      if (key === 'decor_chair') {
-        physics.addStaticCuboid({ x: px, y: py + h * 0.5, z: pz }, { x: 0.45, y: h * 0.5, z: 0.45 }, { entity: entities.wood });
-      }
-    };
-    // 1F DJ BoomBox + Living room SheenChairs
-    placeVillaProp('decor_boombox', 0.42, vx - 7.5, vy + 1.10, vz - 1.8, Math.PI / 2);
-    placeVillaProp('decor_chair', 0.92, vx + 3.6, vy + 0.05, vz + 2.8, -Math.PI * 0.75);
-    placeVillaProp('decor_chair', 0.92, vx + 3.6, vy + 0.05, vz + 5.6, -Math.PI * 0.25);
-    // 2F VIP Lounge SheenChairs
-    placeVillaProp('decor_chair', 0.92, vx + 4.2, vy + 4.05, vz + 2.6, -Math.PI * 0.75);
-    placeVillaProp('decor_chair', 0.92, vx + 4.2, vy + 4.05, vz + 4.8, -Math.PI * 0.25);
-
+    boxCol(vx - 6.795, vx - 4.051, vy + 4.05, vy + 4.81, vz - 3.121, vz - .521, entities.wood);
+    boxCol(vx - 9.418, vx - 8.421, vy + 4.05, vy + 6.041, vz - .841, vz + 1.211, entities.wood);
     // Interior furniture colliders
     boxCol(vx - 6.5, vx - 4.5, vy + 0.05, vy + 1.25, vz + 1.8, vz + 7.2, entities.wood); // 1F Bar
     boxCol(vx - 8.2, vx - 6.8, vy + 0.05, vy + 1.25, vz - 3.4, vz - 0.2, entities.metalProp); // 1F DJ Deck
@@ -282,24 +236,30 @@ export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; b
         [lot.z1 - 38, lot.z1],
       ]) {
         batches.layer(528, (a + b) / 2, 'concrete').addQuad(lot.x0, a, lot.x1, b, LOT_Y, d.lotColor, 8);
-        const heroHotel = z === 0 || z === -100 ? cloneModelScene('beach_hotel') : null;
-        if (heroHotel) {
-          heroHotel.position.set(528, LOT_Y, (a + b) / 2);
-          heroHotel.updateMatrixWorld(true);
-          parent.add(heroHotel);
-          const hBox = new Box3().setFromObject(heroHotel);
-          const hSize = new Vector3();
-          const hCenter = new Vector3();
-          hBox.getSize(hSize);
-          hBox.getCenter(hCenter);
-          physics.addStaticCuboid(
-            { x: hCenter.x, y: hCenter.y, z: hCenter.z },
-            { x: Math.max(1, hSize.x * 0.5), y: Math.max(1, hSize.y * 0.5), z: Math.max(1, hSize.z * 0.5) },
-            { entity: entities.building },
-          );
-          buildings++;
-        } else if (addBuilding(ctx, { ...lot, z0: a, z1: b }, 'artDeco', rng)) {
-          buildings++;
+        if (z === 0 || z === -100) {
+          // Preserve the existing foundations and addresses of the four bay hotels.
+          const lot: BuildingRecord = { x: 528.8, z: (a + b) / 2, w: 24, d: 16, h: 28.4, style: 'artDeco', facing: 'E' };
+          buildCoastalHotel(ctx, lot, true);
+          physics.addStaticCuboid({ x: lot.x, y: LOT_Y + lot.h / 2, z: lot.z }, { x: lot.w / 2, y: lot.h / 2, z: lot.d / 2 }, { entity: entities.building });
+          records.push(lot);
+        } else {
+          // Keep the original west-block setbacks and seeded positions so
+          // old hotel keys, routes and saves still point at the same addresses.
+          const inset = rng.range(.8,2);
+          const stories = rng.int(d.floors[0], d.floors[1]);
+          for (let i = 0; i < 6; i++) rng.next(); // previous stucco/trim/glass and UV variation
+          const crown = rng.chance(.55);
+          if (crown) rng.next();
+          rng.next();
+          const hotel: BuildingRecord = {
+            x: (lot.x0 + inset + lot.x1 - .4) / 2, z: (a + b) / 2,
+            w: lot.x1 - .4 - lot.x0 - inset, d: b - a - 2 * inset,
+            h: (stories + (crown ? 4 : 0)) * W.floorHeight, style:'artDeco', facing:'E',
+          };
+          buildCoastalHotel(ctx, hotel, true);
+          physics.addStaticCuboid({x:hotel.x, y:LOT_Y + hotel.h/2, z:hotel.z},
+            {x:hotel.w/2, y:hotel.h/2, z:hotel.d/2}, {entity:entities.building});
+          records.push(hotel);
         }
       }
       props.add('palm', 552, LOT_Y, z + 50, rng.range(0, 6.28));

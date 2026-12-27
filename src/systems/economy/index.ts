@@ -62,8 +62,11 @@ export class EconomySystem implements GameSystem {
     if (!Number.isFinite(amount) || amount === 0) return;
     const rounded = Math.round(amount);
     this.balance = Math.max(0, this.balance + rounded);
-    if (rounded > 0) this.earned += rounded;
-    else this.spent += -rounded;
+    // Transfers move existing money and should not inflate lifetime stats.
+    if (reason !== 'coast_transfer') {
+      if (rounded > 0) this.earned += rounded;
+      else this.spent += -rounded;
+    }
     this.publish(rounded);
     this.game.events.emit('economy:cashChanged', {
       cash: this.balance,

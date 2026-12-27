@@ -1,9 +1,11 @@
 import { Color, Vector3 } from 'three';
+import { CoastView } from '../../gfx/CoastView';
 import type { V3 } from '../../core/entities';
 import type { Game } from '../../core/Game';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 import type { DistrictDef } from '../../data/districts';
 import { generateCity, type CityBuild } from '../../world/CityGenerator';
+import { ShoreTracks } from '../../world/ShoreTracks';
 import { ContactShadows } from '../../world/ContactShadows';
 import { DayNight } from '../../world/DayNight';
 import { Districts } from '../../world/Districts';
@@ -20,8 +22,10 @@ export class WorldSystem implements GameSystem {
   readonly landmarks = new Landmarks();
   dayNight!: DayNight;
   private contact!: ContactShadows;
+  private tracks!: ShoreTracks;
   city!: CityBuild;
   private readonly sunColor = new Color();
+  private readonly cone = new CoastView();
   private readonly focus = new Vector3();
 
   constructor(private readonly game: Game) {}
@@ -30,6 +34,7 @@ export class WorldSystem implements GameSystem {
     const t0 = performance.now();
     this.dayNight = new DayNight(this.game);
     this.contact = new ContactShadows(this.game);
+    this.tracks = new ShoreTracks(this.game);
     this.city = generateCity(this.game, this.districts, this.landmarks);
     const ms = performance.now() - t0;
     const s = this.city.stats;
@@ -73,16 +78,49 @@ export class WorldSystem implements GameSystem {
     const night = this.dayNight.night01;
     this.city.materials.setNight(night);
     this.city.props.setNight(night);
+    if (!this.game.state.interior) {
+      const view = this.game.viewCamera.position;
+      this.city.villa.update(view, night);
+      this.city.harbour.update(view, night);
+      this.city.gardens.update(view, this.game.time.elapsed, night);
+      this.city.beacon.update(view, this.game.time.elapsed, night);
+      this.city.gulls.update(this.focus,this.game.time.elapsed,dt);
+    }
     this.contact.update();
+    if (player) this.tracks.update(night);
     this.city.wheel.update(this.game.time.elapsed, night);
+    if (player) this.game.interiors?.life.finder.placeRider();
     this.sunColor.copy(this.dayNight.sun.color);
+    this.city.water.reflection.enabled = !this.game.state.interior && this.game.graphicsQuality === 'high';
     this.city.water.update(this.game.time.realElapsed, this.dayNight.horizonColor, this.dayNight.sunDirection, this.sunColor, night);
+  }
+
+  /** After camera motion, before the first shadow or reflection pass.
+   * A panorama renders all directions from the same point. */
+  prepareView(dt:number, panorama=false): void {
+    if (this.game.state.interior) return;
+    const camera=this.game.viewCamera;
+    const cone=panorama ? undefined : this.cone;
+    cone?.set(camera);
+    const pos=camera.position, night=this.night01, time=this.game.time;
+    this.city.props.updateView(pos,cone);
+    this.city.fronts.update(pos,this.focus,night,dt,cone);
+    this.city.fleet.update(pos,time.realElapsed,night,cone);
+    this.city.gulls.submit(pos,time.elapsed,night,cone);
   }
 
   dispose(): void {
     this.contact.dispose();
+    this.tracks.dispose();
     this.city.wheel.dispose();
-    this.city.props.disposeLighting();
+    this.city.fronts.dispose();
+    this.city.villa.dispose();
+    this.city.harbour.dispose();
+    this.city.fleet.dispose();
+    this.city.gardens.dispose();
+    this.city.beacon.dispose();
+    this.city.gulls.dispose();
+    this.city.props.dispose();
     this.city.water.dispose();
     this.city.materials.dispose();
     this.dayNight.dispose();

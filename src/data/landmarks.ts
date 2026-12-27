@@ -211,7 +211,7 @@ export const LANDMARKS: readonly LandmarkDef[] = [
   },
   {
     id: 'bank',
-    name: '莱昂尼达信托银行',
+    name: '海岸信托银行',
     kind: 'bank',
     district: 'viceBeach',
     style: 'bank',

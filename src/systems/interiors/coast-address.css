@@ -1,0 +1,28 @@
+#coast-address {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  top: var(--hud-margin);
+  max-width: calc(100vw - 435px);
+  box-sizing: border-box;
+  text-align: center;
+  z-index: 11;
+  font: 600 14px/1.45 var(--font-ui);
+  text-wrap: balance;
+  color: #fff0d1;
+  background: linear-gradient(100deg,#0e3037ec,#132f3edb);
+  border-bottom: 2px solid #efad67;
+  padding: 7px 16px;
+  border-radius: 7px;
+  pointer-events: none;
+}
+@media (max-width: 900px) {
+  #coast-address { font-size: 12px; padding: 6px 9px; max-width: calc(100vw - 360px) }
+}
+@media (max-width: 606px) {
+  #coast-address { left: var(--hud-margin); transform: none; top: 49px; max-width: calc(100vw - 176px) }
+  body:has(#coast-address:not([hidden])) .notifications { top: 119px }
+  .ui-root .notifications { width: min(220px, 60vw) }
+  .ui-root .notification { font-size: 12px }
+}
+body:has(.fullmap:not([hidden])) .mp-badge { display: none }

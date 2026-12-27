@@ -174,7 +174,22 @@ export class MultiplayerSystem implements GameSystem {
     const target = this.latestPlayers.get(targetId);
     if (!target || !this.game.systems.has('player')) return;
     const player = this.game.player;
-    if (player.isMounted) return;
+    const rooms = this.game.interiors;
+    if (player.isMounted || rooms?.framework.transitioning) return;
+    if (target.interior) {
+      if (rooms?.current === target.interior) {
+        this.game.ui?.notify('你们已经在同一个房间');
+        return;
+      }
+      const door = rooms?.framework.landmarkFor(target.interior);
+      if (!door) return;
+      rooms?.forceExit();
+      player.teleport({ ...door.door, y: door.door.y + .11 }, door.doorHeading + Math.PI, false);
+      this.game.ui?.notify('已到 ' + door.name + ' 门前，按 E 进入');
+      return;
+    }
+    if (target.y > 500) return;
+    if (rooms?.current) rooms.forceExit();
     player.teleport({ x: target.x + 2.2, y: target.y, z: target.z + 2.2 }, target.heading, true);
     this.game.ui?.notify(`已传送至 ${target.name} 身边`, 'info');
   }
@@ -185,7 +200,7 @@ export class MultiplayerSystem implements GameSystem {
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
     if (e.code === 'KeyO') {
-      if (this.panel.chatOpen) return;
+      if (this.panel.chatOpen || (!this.panel.modalOpen && (this.game.input.isBlocked || this.game.ui?.isModal))) return;
       this.panel.setModalOpen(!this.panel.modalOpen);
     } else if (e.code === 'Escape' && this.panel.modalOpen) {
       e.preventDefault();
@@ -231,6 +246,7 @@ export class MultiplayerSystem implements GameSystem {
         break;
       }
       case 'shoot': {
+        if ((this.latestPlayers.get(msg.shooterId)?.interior ?? null) !== this.game.state.interior) break;
         this.game.particles?.emit('muzzleFlash', msg.origin, { direction: msg.direction });
         this.game.particles?.emit('tracer', msg.origin, {
           end: {
@@ -242,6 +258,7 @@ export class MultiplayerSystem implements GameSystem {
         break;
       }
       case 'damage': {
+        if ((this.latestPlayers.get(msg.attackerId)?.interior ?? null) !== this.game.state.interior) break;
         this.lastAttackerId = msg.attackerId;
         this.lastAttackerAt = performance.now();
         if (this.game.systems.has('player') && this.game.player.isAlive) {
@@ -325,7 +342,7 @@ export class MultiplayerSystem implements GameSystem {
     let bestId: string | null = null;
     let bestT = maxRange;
     for (const [id, av] of this.avatars) {
-      if (!av.state.alive) continue;
+      if (!av.state.alive || (av.state.interior ?? null) !== this.game.state.interior) continue;
       const dx = av.pos.x - origin.x;
       const dy = av.pos.y + 0.95 - origin.y;
       const dz = av.pos.z - origin.z;
@@ -358,18 +375,24 @@ export class MultiplayerSystem implements GameSystem {
         const player = this.game.player;
         const ent = player.entity;
         const veh = ent.mounted?.vehicle as
-          | ({ archetype?: { id: string }; color?: number } & Record<string, unknown>)
+          | { archetype?: { id: string }; color?: number; state?: { forwardSpeed?: number }; steerVisual?: number }
           | undefined;
         this.transport.send({
           type: 'state',
           state: {
             name: this.playerName,
             color: this.playerColor,
-            x: ent.position.x,
-            y: ent.position.y,
-            z: ent.position.z,
-            heading: ent.heading,
+            interior: this.game.state.interior,
+            actor: this.game.state.activeCharacter === 'lucia' ? 'mira' : 'kai',
+            outfit: this.game.interiors?.life.journal.outfits[this.game.state.activeCharacter] ?? 0,
+            x: ent.chair?.x ?? ent.position.x,
+            y: ent.chair?.y ?? ent.position.y,
+            z: ent.chair?.z ?? ent.position.z,
+            heading: ent.chair?.heading ?? ent.heading,
             speed01: ent.moveSpeed01,
+            forwardSpeed: veh?.state?.forwardSpeed,
+            steer: veh?.steerVisual,
+            seat: ent.mounted?.seat,
             jumping: !ent.grounded && !ent.swimming && !ent.mounted,
             swimming: ent.swimming,
             driving: ent.mounted !== null,
@@ -377,14 +400,15 @@ export class MultiplayerSystem implements GameSystem {
             vehicleColor: veh?.color ?? 0xffffff,
             health: ent.health,
             alive: ent.isAlive,
-            weaponId: this.game.weapons?.current ?? 'fists',
-            emote: null,
+            weaponId: ent.sport ? 'fists' : this.game.weapons?.current ?? 'fists',
+            emote: ent.sport === 'drive' ? 'helm' : ent.sport === 'pass' ? 'pass' : ent.rig.actor.state === 'paddle' ? 'board' + this.game.interiors?.life.journal.board
+              : ent.chair ? 'lounge' : ent.greeting > 0 ? 'welcome' : ent.dancing > 0 ? 'dance' : null,
           },
         });
       }
 
       // Check local player checkpoint collection & Hot Property briefcase pickup
-      this.checkLocalEventInteractions();
+      if (!this.game.state.interior) this.checkLocalEventInteractions();
     }
 
     // 2. Interpolate & animate all remote avatars + update radar blips
@@ -411,12 +435,15 @@ export class MultiplayerSystem implements GameSystem {
                 ? '💀'
                 : ''
           : '';
-      av.update(dt, badge);
+      const address = av.state.interior;
+      av.root.visible = (address ?? null) === this.game.state.interior && (!!address || av.state.y < 500);
+      const door = address ? this.game.interiors?.framework.landmarkFor(address) : undefined;
+      if (av.root.visible) av.update(dt, badge);
       nav?.addBlip({
         id: `mp_p_${id}`,
         kind: av.state.bounty > 0 || (ev?.mode === 'bounty' && ev.holderId === id) ? 'bountyTarget' : 'remotePlayer',
-        position: { x: av.pos.x, y: av.pos.y, z: av.pos.z },
-        label: av.state.name,
+        position: door?.door ?? { x: av.state.x, y: av.state.y, z: av.state.z },
+        label: door ? av.state.name + ' · ' + door.name : av.state.name,
       });
     }
 

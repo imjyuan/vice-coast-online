@@ -7,6 +7,7 @@
  *   npm run build
  *   npm run server
  */
+import { playerState } from './playerState.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -15,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const DIST_DIR = join(ROOT, 'dist');
+const HOST = process.env.HOST || '0.0.0.0';
 const PORT = Number(process.env.PORT || 3000);
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
@@ -27,6 +29,7 @@ const MIME = {
   '.wasm': 'application/wasm',
   '.glb': 'model/gltf-binary',
   '.gltf': 'model/gltf+json',
+  '.webp': 'image/webp',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -131,7 +134,10 @@ function broadcast(room, msg) {
   for (const p of room.peers.values()) p.send(msg);
 }
 function broadcastExcept(room, skipId, msg) {
-  for (const p of room.peers.values()) if (p.id !== skipId) p.send(msg);
+  for (const p of room.peers.values()) {
+    if (msg.type === 'shoot' && (room.peers.get(skipId)?.state.interior ?? null) !== (p.state.interior ?? null)) continue;
+    if (p.id !== skipId) p.send(msg);
+  }
 }
 function chat(room, senderId, senderName, text, kind = 'system') {
   broadcast(room, {
@@ -246,14 +252,21 @@ function handleMsg(sock, send, msg) {
   if (!room) return;
 
   if (msg.type === 'state' && msg.state) {
-    Object.assign(peer.state, msg.state, { id: peer.id, score: peer.state.score, bounty: peer.state.bounty, name: sanitizeName(msg.state.name || peer.state.name) });
+    const next = playerState(peer.state, msg.state, sanitizeName);
+    if (!next) return;
+    const ev = room.event;
+    if (ev?.mode === 'hot_property' && ev.holderId === peer.id && next.interior && !peer.state.interior) {
+      ev.itemPos = { x: peer.state.x, y: peer.state.y, z: peer.state.z };
+      ev.holderId = null;
+    }
+    peer.state = next;
   } else if (msg.type === 'chat' && typeof msg.text === 'string' && msg.text.trim()) {
     chat(room, peer.id, peer.state.name, msg.text.trim().slice(0, 160), 'chat');
   } else if (msg.type === 'shoot') {
     broadcastExcept(room, peer.id, { type: 'shoot', shooterId: peer.id, origin: msg.origin, direction: msg.direction, weaponId: msg.weaponId });
   } else if (msg.type === 'hit') {
     const t = room.peers.get(msg.targetId);
-    if (t && t.id !== peer.id && t.state.alive) {
+    if (t && t.id !== peer.id && t.state.alive && (t.state.interior ?? null) === (peer.state.interior ?? null)) {
       t.send({ type: 'damage', attackerId: peer.id, attackerName: peer.state.name, damage: Math.max(1, Math.min(100, Number(msg.damage) || 15)), weaponId: msg.weaponId || 'pistol' });
     }
   } else if (msg.type === 'died') {
@@ -312,7 +325,7 @@ function handleMsg(sock, send, msg) {
     finishEvent(room);
   } else if (msg.type === 'claim_checkpoint') {
     const ev = room.event;
-    if (ev && ev.mode === 'checkpoints') {
+    if (!peer.state.interior && ev && ev.mode === 'checkpoints') {
       const exp = ev.playerProgress[peer.id] || 0;
       if (msg.index === exp && exp < ev.checkpoints.length && dist2D(peer.state, ev.checkpoints[exp]) <= 16) {
         ev.playerProgress[peer.id] = exp + 1;
@@ -324,7 +337,7 @@ function handleMsg(sock, send, msg) {
     }
   } else if (msg.type === 'pickup_briefcase') {
     const ev = room.event;
-    if (ev && ev.mode === 'hot_property' && ev.holderId === null && peer.state.alive && dist2D(peer.state, ev.itemPos) <= 8) {
+    if (ev && ev.mode === 'hot_property' && ev.holderId === null && !peer.state.interior && peer.state.alive && dist2D(peer.state, ev.itemPos) <= 8) {
       ev.holderId = peer.id;
       chat(room, peer.id, '活动', `${peer.state.name} 抢到了黄金公文包！`, 'event');
     }
@@ -339,7 +352,7 @@ setInterval(() => {
     const ev = room.event;
     if (ev) {
       if (ev.mode === 'koth') {
-        const inside = Array.from(room.peers.values()).filter((p) => p.state.alive && dist2D(p.state, ev.zonePos) <= ev.zoneRadius);
+        const inside = Array.from(room.peers.values()).filter((p) => !p.state.interior && p.state.alive && dist2D(p.state, ev.zonePos) <= ev.zoneRadius);
         if (inside.length === 1) {
           ev.holderId = inside[0].id;
           ev.scores[inside[0].id] = (ev.scores[inside[0].id] || 0) + 10 * dt;
@@ -358,7 +371,7 @@ setInterval(() => {
           }
         } else {
           for (const p of room.peers.values()) {
-            if (p.state.alive && dist2D(p.state, ev.itemPos) <= 4.5) {
+            if (!p.state.interior && p.state.alive && dist2D(p.state, ev.itemPos) <= 4.5) {
               ev.holderId = p.id;
               break;
             }
@@ -444,6 +457,6 @@ server.on('upgrade', (req, socket, head) => {
   socket.on('error', () => disconnect(socket));
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`[LEONIDA Online] Server listening on http://0.0.0.0:${PORT} (WebSocket: /ws)`);
+server.listen(PORT, HOST, () => {
+  console.log(`[LEONIDA Online] Server listening on http://${HOST}:${server.address().port} (WebSocket: /ws)`);
 });

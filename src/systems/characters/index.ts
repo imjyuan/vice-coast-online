@@ -4,6 +4,7 @@ import type { CharacterId, ICharactersPeer, WeaponId } from '../../core/peers';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 import { LANDMARK_BY_ID } from '../../data/landmarks';
 import { setPedCharacter } from '../../gfx/PedBuilder';
+import { lightLevel } from '../../world/city/BeaconSite';
 import { AbilityFx } from '../../ui/missions/AbilityFx';
 import { CharacterWheel } from '../../ui/missions/CharacterWheel';
 import type { MissionSystem } from '../missions';
@@ -27,7 +28,7 @@ interface CharactersSave {
 }
 
 /**
- * Lucia/Jason switching (Q wheel + sky transition) and the adrenaline ability (Caps Lock).
+ * Mira/Kai switching (Q wheel + sky transition). Save keys remain stable.
  * Only one Player entity exists: switching stores the leaving character's state and
  * re-dresses the entity for the other one.
  */
@@ -112,7 +113,9 @@ export class CharacterSystem implements GameSystem, ICharactersPeer {
       if (cam) await cam.cinematic.moveTo({ x: from.x, y: from.y + K.switch.skyHeight, z: from.z }, fromV3, K.switch.upSeconds);
 
       const next = this.states[id] ?? this.defaultState(id);
-      player.teleport(next.position, next.heading);
+      const landing = lightLevel(next.position);
+      if (landing !== null) player.teleport({ ...next.position, y: landing + .11 }, next.heading, false);
+      else player.teleport(next.position, next.heading);
       this.dress(id);
       player.entity.health = next.health;
       player.entity.armor = next.armor;
@@ -166,9 +169,9 @@ export class CharacterSystem implements GameSystem, ICharactersPeer {
 
   private switchBlockReason(): string | null {
     const missions = this.game.systems.get<MissionSystem>('missions');
-    if (missions?.companionRequired) return "Can't switch: your partner is with you on this mission";
-    if (missions?.active) return "Can't switch during a mission";
-    if (this.game.ui?.isModal) return 'Close the menu first';
+    if (missions?.companionRequired) return '搭档正在协助你，任务结束后可以切换';
+    if (missions?.active) return '请先结束当前任务再切换角色';
+    if (this.game.ui?.isModal) return '请先关闭菜单';
     if (!this.game.player.isAlive) return null;
     return null;
   }
@@ -182,10 +185,11 @@ export class CharacterSystem implements GameSystem, ICharactersPeer {
 
   private snapshot(): CharacterState {
     const player = this.game.player;
-    const p = player.position;
+    const exit = this.game.interiors?.framework.streetExit();
+    const p = exit ?? player.position;
     return {
       position: { x: p.x, y: p.y, z: p.z },
-      heading: player.heading,
+      heading: exit?.heading ?? player.heading,
       health: player.entity.health,
       armor: player.entity.armor,
       weapons: this.game.weapons?.inventory() ?? {},

@@ -1,58 +1,18 @@
+import { loadDetailLevels } from './DetailLevels';
+import { assetUrl } from './assetUrl';
+import { MeshoptDecoder } from 'meshoptimizer';
 import { AnimationClip, Box3, BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, MeshStandardMaterial, Vector3 } from 'three';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { prepareCarModel } from './CarModel';
 
-export const CAST_PATHS = {
-  mira: './models/cast/mira.glb',
-  sol: './models/cast/sol.glb',
-  luz: './models/cast/luz.glb',
-  ines: './models/cast/ines.glb',
-  nika: './models/cast/nika.glb',
-  kai: './models/cast/kai.glb',
-  theo: './models/cast/theo.glb',
-  reef: './models/cast/reef.glb',
-  ben: './models/cast/ben.glb',
-  axel: './models/cast/axel.glb',
-  omar: './models/cast/omar.glb',
-  vega: './models/cast/vega.glb',
-} as const;
-export type CastKey = keyof typeof CAST_PATHS;
+import { MODEL_PATHS, type CastKey, type ModelAssetKey } from './manifest';
+export { CAST_PATHS, type CastKey, type ModelAssetKey } from './manifest';
 
 // Mira has reference-specific proportions. The other eleven actors share Sol's skeleton.
 export const MOTION_BANKS = ['mira', 'sol'] as const;
 export function motionBank(key: CastKey): (typeof MOTION_BANKS)[number] {
   return key === 'mira' ? 'mira' : 'sol';
 }
-
-const MODEL_PATHS = {
-  ...CAST_PATHS,
-  lifeguard: './models/lifeguard.glb',
-  umbrella: './models/umbrella.glb',
-  beach_hotel: './models/beach_hotel.glb',
-  beach_villa: './models/beach_villa.glb',
-  cafe_set: './models/cafe_set.glb',
-  scooter: './models/scooter.glb',
-  car_ferrari: './models/car_ferrari.glb',
-  car_police: './models/car_police.glb',
-  car_swat: './models/car_swat.glb',
-  car_truck_red: './models/car_truck_red.glb',
-  car_truck_green: './models/car_truck_green.glb',
-  car_truck_yellow: './models/car_truck_yellow.glb',
-  gun_pistol: './models/gun_pistol.glb',
-  gun_smg: './models/gun_smg.glb',
-  gun_shotgun: './models/gun_shotgun.glb',
-  gun_rifle: './models/gun_rifle.glb',
-  gun_sniper: './models/gun_sniper.glb',
-  decor_chair: './models/decor_chair.glb',
-  decor_boombox: './models/decor_boombox.glb',
-  bldg_a: './models/bldg_a.glb',
-  bldg_b: './models/bldg_b.glb',
-  bldg_c: './models/bldg_c.glb',
-  bldg_d: './models/bldg_d.glb',
-} as const;
-export type ModelAssetKey = keyof typeof MODEL_PATHS;
 
 const loadedModels = new Map<ModelAssetKey, Group>();
 const loadedAnimations = new Map<ModelAssetKey, AnimationClip[]>();
@@ -64,16 +24,14 @@ const startupModels = Object.keys(MODEL_PATHS) as ModelAssetKey[];
 export async function preloadModels(onProgress?: (completed: number, total: number) => void): Promise<void> {
   if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
   const loader = new GLTFLoader();
-  const draco = new DRACOLoader();
-  draco.setDecoderPath('./draco/');
-  loader.setDRACOLoader(draco);
+  loader.setMeshoptDecoder(MeshoptDecoder);
   const load = async (key: ModelAssetKey): Promise<void> => {
     if (loadedModels.has(key)) return;
     try {
-      const gltf = await loader.loadAsync(MODEL_PATHS[key]);
+      const gltf = await loader.loadAsync(assetUrl(MODEL_PATHS[key]));
+      await loadDetailLevels(gltf);
       gltf.scene.updateMatrixWorld(true);
-      const model = key.startsWith('car_') && !gltf.animations.length ? await prepareCarModel(gltf.scene) : gltf.scene;
-      loadedModels.set(key, model);
+      loadedModels.set(key, gltf.scene);
       if (gltf.animations.length) loadedAnimations.set(key, gltf.animations);
     } catch (err) {
       console.warn(`[ModelAssets] failed to load ${MODEL_PATHS[key]}:`, err);
@@ -82,18 +40,26 @@ export async function preloadModels(onProgress?: (completed: number, total: numb
 
   let completed = 0;
   onProgress?.(0, startupModels.length);
-  try {
-    await Promise.all(startupModels.map(async (key) => {
+  // Bound simultaneous downloads and decodes. Put failed requests at the
+  // tail, giving other transfers a chance to finish before a single retry.
+  const pending = [...startupModels];
+  const retried = new Set<ModelAssetKey>();
+  const worker = async () => {
+    for (let key = pending.shift(); key; key = pending.shift()) {
       await load(key);
+      if (!loadedModels.has(key) && !retried.has(key)) {
+        retried.add(key);
+        pending.push(key);
+        continue;
+      }
       onProgress?.(++completed, startupModels.length);
-    }));
-    // A missing secondary mesh can use Sol, but a missing bank cannot animate its cast.
-    await Promise.all(MOTION_BANKS.map(async (key) => {
-      if (!loadedModels.has(key)) await load(key);
-      if (!loadedAnimations.has(key)) throw new Error('Unable to load motion library: ' + key);
-    }));
-  } finally {
-    draco.dispose();
+    }
+  };
+  await Promise.all(Array.from({ length: 5 }, worker));
+  if (!loadedModels.has('atelier')) throw new Error('Unable to load coastal scenery');
+  // A missing secondary mesh can use Sol, but a missing bank cannot animate its cast.
+  for (const key of MOTION_BANKS) {
+    if (!loadedAnimations.has(key)) throw new Error('Unable to load motion library: ' + key);
   }
 }
 

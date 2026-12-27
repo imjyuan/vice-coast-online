@@ -11,6 +11,7 @@ const chop = STORY_BY_ID.get('job_chopshop')!;
 const rob = STORY_BY_ID.get('job_robbery')!;
 
 const NAMES: Record<VehicleArchetypeId, string> = {
+  scooter: 'scooter',
   sedan: 'sedan',
   sports: 'sports coupe',
   muscle: 'muscle car',

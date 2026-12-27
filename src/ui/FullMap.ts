@@ -15,6 +15,8 @@ import {
   UnitDots,
   type MapView,
 } from './MapDraw';
+import { chartFurniture } from './CoastChart';
+import { MapFinder } from './MapFinder';
 import type { MapLayer } from './MapLayer';
 
 const F = UiConfig.map;
@@ -26,6 +28,7 @@ const F = UiConfig.map;
 export class FullMap implements UiComponent {
   readonly el: HTMLElement;
   private readonly canvas: HTMLCanvasElement;
+  private readonly finder: MapFinder;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly legend: HTMLElement;
   private readonly coords: HTMLElement;
@@ -35,8 +38,8 @@ export class FullMap implements UiComponent {
   private dpr = 1;
   private dragging = false;
   private dragMoved = 0;
-  private lastMouseX = 0;
-  private lastMouseY = 0;
+  private readonly pointers = new Map<number, {x:number; y:number}>();
+  private readonly home = {x:0,z:0};
   private legendCount = -1;
   private lastCoords = '';
   visible = false;
@@ -51,14 +54,33 @@ export class FullMap implements UiComponent {
     this.el.hidden = true;
     this.canvas = el('canvas');
     const side = el('div', 'fullmap-side');
-    side.append(el('div', 'fullmap-title', '罪恶海岸'), el('div', 'fullmap-sub', '海滩与滨海城区'));
     this.legend = el('div', 'fullmap-legend');
-    side.appendChild(this.legend);
+    this.finder = new MapFinder(game, side, this.legend, p => {
+      this.view.wx = p.x;
+      this.view.wz = p.z;
+    }, () => this.close());
     const hints = el('div', 'fullmap-hints');
-    hints.innerHTML = '<b>左键</b> 设置 / 清除导航点<br><b>拖拽</b> 平移地图<br><b>滚轮</b> 缩放视图<br><b>M</b> / <b>Esc</b> 关闭地图';
+    hints.textContent = '点击导航　拖动平移　滚轮缩放　M 关闭';
     side.appendChild(hints);
     this.coords = el('div', 'fullmap-coords');
-    this.el.append(this.canvas, side, this.coords);
+    const tools = el('div','map-tools');
+    const action = (symbol:string, title:string, run:()=>void) => {
+      const button = el('button',undefined,symbol);
+      button.type = 'button';
+      button.title = title;
+      button.setAttribute('aria-label',title);
+      button.onclick = run;
+      tools.append(button);
+    };
+    action('+','放大',()=>this.scaleBy(1.45));
+    action('−','缩小',()=>this.scaleBy(1/1.45));
+    action('定位','回到我的位置',()=>{
+      this.view.wx=this.home.x;
+      this.view.wz=this.home.z;
+      this.view.zoom=1.85*this.dpr;
+    });
+    action('全岛','查看全岛',()=>this.overview());
+    this.el.append(this.canvas, side, this.coords, tools);
     const ctx = this.canvas.getContext('2d');
     if (!ctx) throw new Error('2d canvas unavailable for the full map');
     this.ctx = ctx;
@@ -69,32 +91,45 @@ export class FullMap implements UiComponent {
 
   private bind(): void {
     const c = this.canvas;
-    c.addEventListener('mousedown', (e) => {
-      if (e.button !== 0) return;
-      this.dragging = true;
-      this.dragMoved = 0;
-      this.lastMouseX = e.clientX;
-      this.lastMouseY = e.clientY;
-      toggleClass(this.el, 'dragging', true);
+    c.addEventListener('pointerdown', e => {
+      if (e.button!==0 || this.pointers.size>=2) return;
+      c.setPointerCapture(e.pointerId);
+      this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      this.dragging=true;
+      this.dragMoved=this.pointers.size>1 ? F.clickSlop+1 : 0;
+      toggleClass(this.el,'dragging',true);
     });
-    window.addEventListener('mousemove', (e) => {
+    c.addEventListener('pointermove', e => {
       if (!this.visible) return;
-      this.updateCoords(e.clientX, e.clientY);
-      if (!this.dragging) return;
-      const dx = e.clientX - this.lastMouseX;
-      const dy = e.clientY - this.lastMouseY;
-      this.lastMouseX = e.clientX;
-      this.lastMouseY = e.clientY;
-      this.dragMoved += Math.abs(dx) + Math.abs(dy);
-      this.view.wx -= (dx * this.dpr) / this.view.zoom;
-      this.view.wz -= (dy * this.dpr) / this.view.zoom;
+      this.updateCoords(e.clientX,e.clientY);
+      const prev=this.pointers.get(e.pointerId);
+      if (!prev) return;
+      let dx=e.clientX-prev.x, dy=e.clientY-prev.y;
+      this.dragMoved+=Math.abs(dx)+Math.abs(dy);
+      if (this.pointers.size===2) {
+        for (const p of this.pointers.values()) {
+          if (p===prev) continue;
+          const before=Math.hypot(prev.x-p.x,prev.y-p.y);
+          const after=Math.hypot(e.clientX-p.x,e.clientY-p.y);
+          if (before>3 && after>3) this.zoomAt((p.x+prev.x)/2,(p.y+prev.y)/2,after/before);
+          dx*=.5;
+          dy*=.5;
+        }
+      }
+      prev.x=e.clientX;
+      prev.y=e.clientY;
+      this.view.wx-=dx*this.dpr/this.view.zoom;
+      this.view.wz-=dy*this.dpr/this.view.zoom;
     });
-    window.addEventListener('mouseup', (e) => {
-      if (!this.dragging || e.button !== 0) return;
-      this.dragging = false;
-      toggleClass(this.el, 'dragging', false);
-      if (this.dragMoved <= F.clickSlop) this.click(e.clientX, e.clientY);
-    });
+    const release = (e:PointerEvent) => {
+      if (!this.pointers.delete(e.pointerId) || this.pointers.size) return;
+      this.dragging=false;
+      toggleClass(this.el,'dragging',false);
+      if (e.type==='pointerup' && this.dragMoved<=F.clickSlop) this.click(e.clientX,e.clientY);
+    };
+    c.addEventListener('pointerup',release);
+    c.addEventListener('pointercancel',release);
+    c.addEventListener('lostpointercapture',release);
     c.addEventListener(
       'wheel',
       (e) => {
@@ -126,6 +161,12 @@ export class FullMap implements UiComponent {
     this.view.wz = p.z;
     this.view.zoom = F.startZoom * this.dpr;
     this.legendCount = -1;
+    this.home.x = p.x;
+    this.home.z = p.z;
+    this.finder.open(p);
+    if (this.canvas.height / this.dpr >= 540 && this.canvas.width / this.dpr >= 660 &&
+      p.x>=480 && p.x<=1020 && Math.abs(p.z)<435) this.overview();
+    this.coords.textContent = this.lastCoords = '';
     this.game.audio.play('ui.map.open');
   }
 
@@ -133,6 +174,9 @@ export class FullMap implements UiComponent {
     if (!this.visible) return;
     this.visible = false;
     this.el.hidden = true;
+    this.finder.clear();
+    this.pointers.clear();
+    toggleClass(this.el, 'dragging', false);
     this.dragging = false;
     this.game.audio.play('ui.close');
     this.onClose?.();
@@ -143,6 +187,17 @@ export class FullMap implements UiComponent {
     else this.open();
   }
 
+  private overview(): void {
+    const v=this.view;
+    v.wx=755;
+    v.wz=0;
+    v.zoom=Math.max(F.minZoom*this.dpr,Math.min(this.canvas.width/750,this.canvas.height/940));
+  }
+
+  private scaleBy(factor: number): void {
+    this.view.zoom=Math.max(F.minZoom*this.dpr, Math.min(this.view.zoom*factor,F.maxZoom*this.dpr));
+  }
+
   private zoomAt(clientX: number, clientY: number, factor: number): void {
     const rect = this.canvas.getBoundingClientRect();
     const sx = (clientX - rect.left) * this.dpr;
@@ -150,9 +205,7 @@ export class FullMap implements UiComponent {
     const before = toWorld(this.view, sx, sy, this.world);
     const bx = before.x;
     const bz = before.z;
-    const min = F.minZoom * this.dpr;
-    const max = F.maxZoom * this.dpr;
-    this.view.zoom = Math.min(max, Math.max(min, this.view.zoom * factor));
+    this.scaleBy(factor);
     // Keep the world point under the cursor fixed while zooming.
     const after = toWorld(this.view, sx, sy, this.world);
     this.view.wx += bx - after.x;
@@ -164,8 +217,10 @@ export class FullMap implements UiComponent {
     if (!nav) return;
     const rect = this.canvas.getBoundingClientRect();
     const w = toWorld(this.view, (clientX - rect.left) * this.dpr, (clientY - rect.top) * this.dpr, this.world);
+    const radius = 9 * this.dpr / this.view.zoom;
+    if (this.finder.hover(w.x, w.z, radius, true)) return;
     const current = nav.waypoint;
-    if (current && Math.hypot(current.x - w.x, current.z - w.z) < F.clearRadius) {
+    if (current && Math.hypot(current.x - w.x, current.z - w.z) < Math.min(F.clearRadius, radius)) {
       nav.setWaypoint(null);
       this.game.audio.play('ui.back');
       return;
@@ -177,8 +232,11 @@ export class FullMap implements UiComponent {
   private updateCoords(clientX: number, clientY: number): void {
     const rect = this.canvas.getBoundingClientRect();
     const w = toWorld(this.view, (clientX - rect.left) * this.dpr, (clientY - rect.top) * this.dpr, this.world);
+    if (clientX > rect.right || clientY > rect.bottom || this.dragging) return;
+    const hit = this.finder.hover(w.x, w.z, 9 * this.dpr / this.view.zoom);
+    toggleClass(this.el, 'over-place', hit);
     const district = this.game.systems.has('world') ? this.game.world.districtAt({ x: w.x, y: 0, z: w.z }) : null;
-    const text = `${Math.round(w.x)}, ${Math.round(w.z)}  ${district ? district.name : 'Water'}`;
+    const text = `${Math.round(w.x)}, ${Math.round(w.z)}  ${district ? district.name : '海湾'}`;
     if (text !== this.lastCoords) {
       this.lastCoords = text;
       setText(this.coords, text);
@@ -201,12 +259,16 @@ export class FullMap implements UiComponent {
     drawStaticLayer(ctx, view, this.layer);
     drawWantedAreas(ctx, view, state.wanted, this.game.time.realElapsed);
     drawRoute(ctx, view, state.route, F.routeWidth * this.dpr, F.colors.route);
-    drawBlips(ctx, view, state.blips, (F.blipSize + 4) * this.dpr, null, 0, true);
+    this.finder.pins(ctx,view,this.dpr);
+    drawBlips(ctx, view, state.blips, (F.blipSize + 4) * this.dpr, null, 0, view.zoom >= this.dpr * 1.55);
     this.units.draw(ctx, view, 4000, 3 * this.dpr, 200);
     const indoorLandmark = state.interior ? this.game.interiors?.framework.landmarkFor(state.interior) : undefined;
     const p = toScreen(view, indoorLandmark ? indoorLandmark.door.x : state.playerPos.x, indoorLandmark ? indoorLandmark.door.z : state.playerPos.z);
     // Heading 0 faces +Z (screen down): the screen angle of the forward vector (sin h, cos h).
     drawPlayerArrow(ctx, p.x, p.y, Math.atan2(Math.cos(state.playerHeading), Math.sin(state.playerHeading)), 9 * this.dpr);
+    chartFurniture(ctx,view,this.dpr);
+    this.finder.sync();
+    this.finder.draw(ctx,view,this.dpr);
   }
 
   private rebuildLegend(state: GameState): void {

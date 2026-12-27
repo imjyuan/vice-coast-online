@@ -1,9 +1,9 @@
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PointLight, type Object3D } from 'three';
+import { BoxGeometry, Group, Mesh, PointLight, type Object3D } from 'three';
 import { WHEEL_SEGMENT_COUNT, segmentAngle } from '../../casino/LuckyWheel';
 import { pocketAngle } from '../../casino/Roulette';
 import type { SlotSymbol } from '../../casino/Slots';
 import type { Game } from '../../core/Game';
-import { Groups } from '../../physics/Physics';
+import { RoomArt } from './RoomArt';
 import { CasinoConfig } from '../../systems/casino/config';
 import { PropKit } from '../../systems/casino/props';
 import {
@@ -70,9 +70,12 @@ function spinTarget(from: number, target: number, turns: number): number {
 }
 
 class CasinoInteriorHandle implements InteriorHandle, CasinoStage {
+  readonly map = { ox: 0, oz: CasinoConfig.room.center.z, width: CasinoConfig.room.width, depth: CasinoConfig.room.depth,
+    obstacles: [], points: Object.values(CasinoConfig.stations).map(p => ({ x: p.x, z: p.z - CasinoConfig.room.center.z })) };
   readonly root: Object3D;
   readonly built = true;
   private readonly kit: PropKit;
+  private readonly deco: RoomArt;
   private readonly rouletteWheel: Mesh;
   private readonly rouletteBall: Mesh;
   private readonly luckyDisc: Mesh;
@@ -90,6 +93,7 @@ class CasinoInteriorHandle implements InteriorHandle, CasinoStage {
   ) {
     this.root = ctx.root;
     this.kit = new PropKit(ctx);
+    this.deco = new RoomArt(ctx, 271, 4, 0);
     this.buildShell();
     const built = this.buildFurniture();
     this.rouletteWheel = built.wheel;
@@ -122,7 +126,7 @@ class CasinoInteriorHandle implements InteriorHandle, CasinoStage {
       kit.box(this.root, 0.08, 0.24, room.depth, kit.mat.gold, c.x - hw + 0.04, y, c.z);
       kit.box(this.root, 0.08, 0.24, room.depth, kit.mat.gold, c.x + hw - 0.04, y, c.z);
     }
-    const ceiling = new Mesh(new BoxGeometry(room.width, 0.2, room.depth), new MeshStandardMaterial({ color: 0x1a1020, roughness: 1 }));
+    const ceiling = new Mesh(new BoxGeometry(room.width, 0.2, room.depth), kit.std(0x1a1020, 1));
     ceiling.position.set(c.x, room.height + 0.1, c.z);
     this.root.add(ceiling);
     kit.geo(ceiling.geometry);
@@ -134,7 +138,25 @@ class CasinoInteriorHandle implements InteriorHandle, CasinoStage {
     kit.box(this.root, 0.3, 3.2, 0.3, kit.mat.gold, -1.6, 1.6, c.z + hd - 0.15);
     kit.box(this.root, 0.3, 3.2, 0.3, kit.mat.gold, 1.6, 1.6, c.z + hd - 0.15);
     // Physics floor collider that also catches the player if they clip a wall corner.
-    this.ctx.physics.addStaticCuboid(this.ctx.toWorld({ x: c.x, y: -1.1, z: c.z }), { x: hw + 4, y: 1, z: hd + 4 }, { groups: Groups.STATIC });
+    kit.collider(this.root, c.x, -1.1, c.z, hw + 4, 1, hd + 4);
+    const a = this.deco;
+    for (const s of [-1, 1]) {
+      a.prop('ShopDoor', s * .728, c.z + hd - .123, Math.PI, 0, 1.214, false);
+      for (const x of [5.6, 13.61]) {
+        a.print(s * x, 2.76, c.z + hd - .132, 4.15, (x < 6 ? 0 : 1) + (s > 0 ? 2 : 0), Math.PI);
+      }
+      for (let j = -2; j <= 2; j++) {
+        a.prop('BellSconce', s * 19.72, c.z + j * 5.4, -s * Math.PI / 2, 2.978, 1.466);
+        for (let r = -1; r <= 1; r++) {
+          a.wall(s * 19.856, 2.91, c.z + j * 5.4 + r * 1.042, .219, 5.461, .193, r === 0 ? 0xc69d62 : 0x713446);
+        }
+      }
+      for (const z of [-15.31, -5.2, 3.66]) a.prop('Chandelier', s * 6, z, 0, 4.19, 1.581);
+      for (const x of [2.973, 17.47]) a.prop('PalmPot', s * x, c.z + hd - 1.128, 0, 0, 1.375);
+    }
+    a.label(0, 3.885, c.z + hd - .456, 3.266, '出口   EXIT', Math.PI);
+    a.glow.addBox(c.x, 5.571, c.z + hd - .199, room.width, .111, .136, 0xf78688);
+    a.finish();
   }
 
   private buildFurniture(): { wheel: Mesh; ball: Mesh; disc: Mesh } {
@@ -316,6 +338,7 @@ class CasinoInteriorHandle implements InteriorHandle, CasinoStage {
     this.setPrompt(null);
     for (const s of this.slotScreens) s.dispose();
     for (const l of this.lights) l.dispose();
+    this.deco.dispose();
     this.kit.dispose();
   }
 }

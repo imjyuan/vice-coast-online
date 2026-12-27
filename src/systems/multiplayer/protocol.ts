@@ -1,4 +1,4 @@
-import type { V3 } from '../../core/entities';
+import type { V3 } from '../../core/entities.ts';
 
 export type OnlineModeId = 'koth' | 'hot_property' | 'checkpoints' | 'bounty';
 
@@ -79,6 +79,10 @@ export const CHECKPOINT_COURSE: readonly V3[] = [
 ];
 
 export interface PlayerNetState {
+  /** Legacy clients omit these fields. Street players always have a null address. */
+  interior?: string | null;
+  actor?: 'mira' | 'kai';
+  outfit?: number;
   id: string;
   name: string;
   color: string;
@@ -87,6 +91,10 @@ export interface PlayerNetState {
   z: number;
   heading: number;
   speed01: number;
+  /** Signed forward velocity in metres/second, front wheel angle in radians. */
+  forwardSpeed?: number;
+  steer?: number;
+  seat?: number;
   jumping: boolean;
   swimming: boolean;
   driving: boolean;

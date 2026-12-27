@@ -40,67 +40,40 @@ export function createDinerInterior(store: StoreDef, slot: number): StoreInterio
           accent: 0xd94f3d,
         });
 
-        // Checkerboard tiles on top of the floor.
-        const dark = kit.std(0x2b2b30, 0.8);
-        for (let i = -6; i < 7; i++) {
-          for (let j = -4; j < 5; j++) {
-            if ((i + j) % 2 !== 0) continue;
-            kit.box(root, 1, 0.02, 1, dark, i + 0.5, 0, j + 0.5, {
-              shadow: false,
-            });
-          }
-        }
-
-        // Counter runs north-south along the west side; register at the north end.
-        layout.register = counter(kit, root, -4.4, -0.5, 6, Math.PI / 2, 0xd94f3d);
-        const chrome = kit.std(0xcfd4dc, 0.3, 0.8);
-        const seat = kit.std(0xd94f3d, 0.6);
+        const a = kit.art;
+        // The long counter keeps the exact register, clerk and service anchors.
+        layout.register = counter(kit, root, -4.4, -.5, 6, Math.PI / 2, 0xd94f3d);
         for (let i = 0; i < 5; i++) {
-          const z = -2.7 + i * 1.1;
-          kit.box(root, 0.08, 0.6, 0.08, chrome, -3.3, 0, z);
-          kit.box(root, 0.42, 0.12, 0.42, seat, -3.3, 0.6, z, {
-            collide: true,
-          });
+          const z = -2.697 + i * 1.122;
+          if (i !== 2) a.prop('BistroStool', -3.249, z, -Math.PI / 2, 0, .894);
         }
-        // Back bar: waffle irons, coffee pots, pie case.
-        kit.box(root, 0.8, 1.0, 6, kit.std(0x9a3c30, 0.7), -6.5, 0, -0.5, {
-          collide: true,
-        });
-        kit.box(root, 0.85, 0.05, 6, kit.std(0x2b2b33, 0.3, 0.4), -6.5, 1.0, -0.5, { shadow: false });
-        for (let i = 0; i < 3; i++)
-          kit.box(root, 0.45, 0.25, 0.45, kit.std(0x333940, 0.4, 0.6), -6.5, 1.05, -2.2 + i * 1.3, { shadow: false });
-        kit.box(root, 0.5, 0.5, 1.2, kit.glow(0xfff1c2, 0.6), -6.5, 1.05, 1.9, {
-          shadow: false,
-        });
-
-        // Booths along the east wall: table between two high-backed benches.
-        const bench = kit.std(0x2f7ea8, 0.7);
-        const table = kit.std(0xf1ece0, 0.5);
-        for (let i = 0; i < 3; i++) {
-          const z = -3 + i * 3;
-          kit.box(root, 1.6, 0.45, 0.6, bench, 5.9, 0, z - 1.05, {
-            collide: true,
-          });
-          kit.box(root, 1.6, 1.1, 0.12, bench, 5.9, 0, z - 1.4, {
-            collide: true,
-          });
-          kit.box(root, 1.6, 0.45, 0.6, bench, 5.9, 0, z + 1.05, {
-            collide: true,
-          });
-          kit.box(root, 1.6, 1.1, 0.12, bench, 5.9, 0, z + 1.4, {
-            collide: true,
-          });
-          kit.box(root, 1.4, 0.06, 1.0, table, 5.9, 0.72, z, { collide: true });
-          kit.box(root, 0.1, 0.72, 0.1, chrome, 5.9, 0, z);
-          kit.box(root, 0.25, 0.3, 0.25, kit.glow(0xffb347, 0.5), 6.5, 0.78, z, { shadow: false });
+        a.prop('Kitchen', -6.481, -1.813, Math.PI / 2);
+        a.prop('Espresso', -6.452, -1.827, Math.PI / 2, 1.01, .757);
+        a.prop('Patisserie', -6.193, 1.684, Math.PI / 2);
+        for (const [n, z] of [-3.106, 0, 3.106].entries()) {
+          a.prop('CafeTable', 5.182, z);
+          a.prop('LoungeSeat', 5.182, z - 1.033, 0, 0, .941);
+          a.prop('LoungeSeat', 5.182, z + 1.033, Math.PI, 0, .941);
+          a.print(6.867, 1.936, z, 2.086, [3, 2, 0][n], -Math.PI / 2);
+          if (n !== 1) a.guest(n === 0 ? 'ines' : 'omar', 5.182, z - .885, 0, 'lounge', -.033);
         }
-
+        a.prop('ServiceBar', 1.697, -3.72, 0, 0, .847);
+        a.prop('Espresso', 1.967, -3.73, 0, .854, .926);
+        a.prop('TeaCanisters', .978, -3.691, 0, .859, .681);
+        a.prop('LowPalm', 3.63, -3.819);
+        a.prop('LowPalm', -5.931, 3.723);
+        a.prop('RoundClock', -4.969, -4.847, 0, 2.182);
+        a.carpet(1.85, .459, 3.566, 3.514, true);
+        kit.facilities.push({ x: 1.791, z: -2.451, action: 'coffee', label: '试做一杯手冲咖啡' },
+          { x: 4.046, z: -1.113, action: 'seat', label: '在卡座坐下', seat: { x: 5.182, z: -1.033, heading: 0 } });
         kit.sign(root, 'WAFFLE HUT', 'OPEN 24 HOURS  •  BREAKFAST ALL DAY', '#ffd166', 4.6, 1.2, 0, 2.5, -4.9);
         kit.light(root, 0xfff0d0, 20, 13, -3, 3, -1);
         kit.light(root, 0xfff0d0, 20, 13, 4, 3, 1);
 
         return {
           root,
+          map: kit.floorMap(ROOM, layout),
+          update(dt) { for (const person of a.guests) person.update(dt); },
           dispose() {
             root.removeFromParent();
             kit.dispose();

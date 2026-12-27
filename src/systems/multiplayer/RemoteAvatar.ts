@@ -1,14 +1,16 @@
 import {
-  BoxGeometry,
   CanvasTexture,
   Group,
   Mesh,
-  MeshStandardMaterial,
   Sprite,
   SpriteMaterial,
   SRGBColorSpace,
   Vector3,
 } from 'three';
+import { isVehicleArchetypeId, scooterLean, VEHICLES } from '../../data/vehicles';
+import { DisplayCar } from '../../gfx/MotorWorks';
+import { Runabout } from '../../gfx/Runabout';
+import { fixture } from '../../gfx/Atelier';
 import { CastActor, type CastMotion } from '../../gfx/CastActor';
 import type { CastKey } from '../../gfx/ModelAssets';
 import type { PlayerNetState } from './protocol';
@@ -18,7 +20,7 @@ const REMOTE_MODELS: readonly CastKey[] = [
 ];
 
 /**
- * Renders one remote online player with skeletal animations, optional simplified vehicle chassis,
+ * Renders one remote online player with skeletal animations, shared Blender vehicle chassis,
  * smooth position/yaw dead-reckoning, and a crisp floating nametag + health + badge sprite.
  */
 export class RemoteAvatar {
@@ -30,11 +32,12 @@ export class RemoteAvatar {
   private heading = 0;
   private targetHeading = 0;
 
-  private readonly actor: CastActor;
+  private actor: CastActor;
 
-  private vehicleGroup: Group | null = null;
-  private vehiclePaintMat: MeshStandardMaterial | null = null;
-  private currentVehArch: string | null = null;
+  private car?: DisplayCar;
+  private launch?: Runabout;
+  private board?: Mesh;
+  private boardId = -1;
 
   private readonly tagCanvas: HTMLCanvasElement;
   private readonly tagCtx: CanvasRenderingContext2D;
@@ -76,47 +79,22 @@ export class RemoteAvatar {
     parent.add(this.root);
   }
 
-  private ensureVehicleMesh(arch: string, colorHex: number): void {
-    if (!this.vehicleGroup) {
-      const g = new Group();
-      const paint = new MeshStandardMaterial({ color: colorHex, roughness: 0.32, metalness: 0.45 });
-      this.vehiclePaintMat = paint;
-      const glass = new MeshStandardMaterial({ color: 0x182532, roughness: 0.15, metalness: 0.8 });
-      const dark = new MeshStandardMaterial({ color: 0x161618, roughness: 0.85 });
-
-      const chassis = new Mesh(new BoxGeometry(1.9, 0.68, 4.2), paint);
-      chassis.position.set(0, 0.56, 0);
-      chassis.castShadow = true;
-      const cabin = new Mesh(new BoxGeometry(1.64, 0.52, 2.0), glass);
-      cabin.position.set(0, 1.12, -0.15);
-      cabin.castShadow = true;
-      const roof = new Mesh(new BoxGeometry(1.58, 0.08, 1.85), paint);
-      roof.position.set(0, 1.39, -0.15);
-
-      g.add(chassis, cabin, roof);
-      for (const [wx, wz] of [
-        [-0.92, 1.3],
-        [0.92, 1.3],
-        [-0.92, -1.3],
-        [0.92, -1.3],
-      ]) {
-        const wheel = new Mesh(new BoxGeometry(0.24, 0.62, 0.62), dark);
-        wheel.position.set(wx, 0.31, wz);
-        g.add(wheel);
-      }
-      this.vehicleGroup = g;
-      this.root.add(g);
+  private ensureVehicleMesh(arch: string, colorHex: number, dt: number): void {
+    const id = isVehicleArchetypeId(arch) ? arch : 'sedan';
+    if (!this.car || this.car.id !== id) {
+      this.car?.dispose();
+      this.car = new DisplayCar(id);
+      this.root.add(this.car.root);
     }
-    if (this.currentVehArch !== arch) {
-      this.currentVehArch = arch;
-      const isBike = arch === 'bike' || arch === 'scooter';
-      this.vehicleGroup.scale.set(isBike ? 0.38 : 1, isBike ? 0.62 : 1, isBike ? 0.55 : 1);
-    }
-    this.vehiclePaintMat?.color.setHex(colorHex || 0x35e6ff);
-    this.vehicleGroup.visible = true;
+    this.car.paint.color.setHex(colorHex);
+    this.car.root.visible = true;
+    const velocity = this.state.forwardSpeed ?? 15 * this.state.speed01;
+    this.car.root.rotation.z = id === 'scooter' ? scooterLean(this.state.steer, velocity) : 0;
+    this.car.roll(dt * velocity / VEHICLES[id].dims.wheelRadius, this.state.steer);
   }
 
   applyNetState(next: PlayerNetState): void {
+    if (next.interior !== this.state.interior) this.pos.set(next.x, next.y, next.z);
     this.state = { ...next };
     this.targetPos.set(next.x, next.y, next.z);
     this.targetHeading = next.heading;
@@ -138,21 +116,53 @@ export class RemoteAvatar {
     this.root.rotation.y = this.heading;
 
     const s = this.state;
+    if ((s.actor === 'mira' || s.actor === 'kai') && s.actor !== this.actor.key) {
+      this.actor.dispose();
+      this.actor = new CastActor(s.actor);
+      this.charPivot.add(this.actor.root);
+    }
+    this.actor.dress(s.outfit && [1, 2, 3, 4].includes(s.outfit) ? s.outfit : 0);
+    this.charPivot.rotation.z = 0;
     if (s.driving && s.vehicleArchetype) {
-      this.ensureVehicleMesh(s.vehicleArchetype, s.vehicleColor);
+      this.ensureVehicleMesh(s.vehicleArchetype, s.vehicleColor, dt);
       const isBike = s.vehicleArchetype === 'bike' || s.vehicleArchetype === 'scooter';
-      this.charPivot.position.set(isBike ? 0 : 0.38, isBike ? 0.22 : 0.16, isBike ? -0.12 : 0.08);
+      const seat = s.seat ?? 0;
+      this.charPivot.position.set(isBike ? 0 : seat % 2 ? -.38 : .38, isBike ? .22 : .16, isBike ? -.12 : seat >= 2 ? -.75 : .08);
+      if (isBike && this.car) {
+        this.charPivot.position.applyQuaternion(this.car.root.quaternion);
+        this.charPivot.rotation.z = this.car.root.rotation.z;
+      }
       this.tagSprite.position.y = 2.45;
     } else {
-      if (this.vehicleGroup) this.vehicleGroup.visible = false;
+      if (this.car) this.car.root.visible = false;
       this.charPivot.position.set(0, 0, 0);
       this.tagSprite.position.y = 2.15;
     }
 
+    const helm = !s.driving && s.alive && s.emote === 'helm';
+    if (helm && !this.launch) {
+      this.launch = new Runabout();
+      this.root.add(this.launch.root);
+    }
+    if (this.launch) this.launch.root.visible = helm;
+    const skin = s.swimming && s.alive && !s.driving && s.emote?.match(/^board[012]$/) ? Number(s.emote[5]) : -1;
+    if (this.boardId !== skin) {
+      this.board?.removeFromParent();
+      this.boardId = skin;
+      this.board = skin >= 0 ? fixture('Longboard' + skin)?.clone() : undefined;
+      if (this.board) {
+        this.board.rotation.x = Math.PI / 2;
+        this.board.position.set(0, 1.247, -1.32);
+        this.root.add(this.board);
+      }
+    }
     let motion: CastMotion = 'idle';
-    if (s.driving) motion = 'drive';
+    if (s.driving) motion = s.vehicleArchetype === 'scooter' ? 'ride' : s.seat ? 'sit' : 'drive';
     else if (s.alive) {
-      if (s.swimming) motion = s.speed01 >= 0.15 ? 'swimFwd' : 'swimIdle';
+      if (s.emote === 'welcome' || s.emote === 'lounge' || s.emote === 'dance' || s.emote === 'pass') motion = s.emote;
+      else if (helm) motion = 'drive';
+      else if (this.board) motion = 'paddle';
+      else if (s.swimming) motion = s.speed01 >= 0.15 ? 'swimFwd' : 'swimIdle';
       else if (s.jumping) motion = 'jump';
       else if (s.speed01 >= 0.6) motion = 'run';
       else if (s.speed01 >= 0.08) motion = 'walk';
@@ -161,7 +171,7 @@ export class RemoteAvatar {
     this.charPivot.rotation.x = fallen ? -Math.PI / 2 : 0;
     if (fallen) this.charPivot.position.y = 0.15;
     this.actor.fitSeat(s.driving ? s.vehicleArchetype ?? undefined : undefined);
-    this.actor.hold(s.alive && !s.driving && !s.swimming ? s.weaponId : null);
+    this.actor.hold(s.alive && !s.emote && !s.driving && !s.swimming ? s.weaponId : null);
     this.actor.play(motion);
     this.actor.update(dt);
 
@@ -207,8 +217,9 @@ export class RemoteAvatar {
   dispose(): void {
     this.actor.dispose();
     this.root.parent?.remove(this.root);
+    this.launch?.dispose();
     this.tagTex.dispose();
     (this.tagSprite.material as SpriteMaterial).dispose();
-    this.vehiclePaintMat?.dispose();
+    this.car?.dispose();
   }
 }

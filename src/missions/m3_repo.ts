@@ -33,9 +33,9 @@ export const m3: MissionDef = {
         coupe = spawnVehicle(ctx, 'sports', spot.pos, spot.heading, { color: 0xd41c2c, driver: new IdleDriver() });
         if (coupe) (coupe as { driverTypeId?: string | null }).driverTypeId = 'business';
       }),
-      enterVehicle(() => coupe, 'Steal the ~y~red coupe~y~ from the Vice Beach hotel lot'),
-      escapeWanted('Lose the ~y~cops~y~ before Manny will see you'),
-      deliver(() => coupe, dropoff, 6, 'Deliver the coupe to ~y~Gellhorn Salvage~y~ at the docks'),
+      enterVehicle(() => coupe, '到海滩酒店停车场找到 ~y~红色轿跑~y~'),
+      escapeWanted('先甩掉 ~y~警察~y~ 再去见曼尼'),
+      deliver(() => coupe, dropoff, 6, '把轿跑送到 ~y~海湾拆车回收厂~y~'),
       action((ctx) => {
         if (ctx.game.systems.has('player') && ctx.game.player.isMounted) ctx.game.vehicles?.exitCurrent();
         if (coupe) ctx.game.vehicles?.despawn(coupe);

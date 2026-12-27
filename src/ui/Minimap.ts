@@ -1,9 +1,8 @@
-import { Config } from '../core/Config';
 import type { Game } from '../core/Game';
 import type { GameState } from '../core/GameState';
 import type { NavigationSystem } from '../systems/navigation';
 import { UiConfig } from '../systems/ui/config';
-import { el, setText, toggleClass, type UiComponent } from './dom';
+import { el, setText, type UiComponent } from './dom';
 import { formatDistance } from './format';
 import {
   drawBlips,
@@ -17,30 +16,29 @@ import {
   type MapView,
   type ScreenRect,
 } from './MapDraw';
+import { drawFloorPlan } from './RoomMap';
 import type { MapLayer } from './MapLayer';
 import './minimap.css';
 
 const M = UiConfig.minimap;
 
 /**
- * Bottom-left rotating minimap with GTA V health/armor bars underneath. The static
+ * Rotating street map and fixed interior plans share one canvas. The static
  * city is a pre-rendered layer; everything drawn per frame is allocation-free.
  */
 export class Minimap implements UiComponent {
   readonly el: HTMLElement;
   readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
-  private readonly healthBar: HTMLElement;
-  private readonly healthFill: HTMLElement;
-  private readonly armorFill: HTMLElement;
+  private readonly locationEl = el('span', 'minimap-location');
+  private readonly caption = el('div', 'minimap-caption');
+  private placeTimer = 0;
   private readonly distanceEl: HTMLElement;
   private readonly units: UnitDots;
   private readonly view: MapView = { cx: 0, cy: 0, wx: 0, wz: 0, zoom: M.zoomOnFoot, cos: 1, sin: 0 };
   private readonly rim: ScreenRect = { x0: 0, y0: 0, x1: 0, y1: 0 };
   private dpr = 1;
   private zoom = M.zoomOnFoot;
-  private lastHealth = -1;
-  private lastArmor = -1;
   private lastDistance = -1;
 
   constructor(
@@ -50,16 +48,9 @@ export class Minimap implements UiComponent {
     this.el = el('div', 'minimap');
     this.canvas = el('canvas');
     this.el.appendChild(this.canvas);
-    const bars = el('div', 'minimap-bars');
-    this.healthBar = el('div', 'minimap-bar minimap-bar-health');
-    this.healthFill = el('div', 'minimap-bar-fill');
-    this.healthBar.appendChild(this.healthFill);
-    const armorBar = el('div', 'minimap-bar minimap-bar-armor');
-    this.armorFill = el('div', 'minimap-bar-fill');
-    armorBar.appendChild(this.armorFill);
-    bars.append(this.healthBar, armorBar);
-    this.distanceEl = el('div', 'minimap-distance');
-    this.el.append(bars, this.distanceEl);
+    this.distanceEl = el('span', 'minimap-distance');
+    this.caption.append(this.locationEl, this.distanceEl);
+    this.el.appendChild(this.caption);
     const ctx = this.canvas.getContext('2d');
     if (!ctx) throw new Error('2d canvas unavailable for the minimap');
     this.ctx = ctx;
@@ -75,27 +66,35 @@ export class Minimap implements UiComponent {
   };
 
   update(state: GameState, realDt: number): void {
-    this.updateBars(state);
+    this.updatePlace(state, realDt);
     this.updateDistance(state);
     this.draw(state, realDt);
   }
 
-  private updateBars(state: GameState): void {
-    const h = Math.round(Math.max(0, Math.min(1, state.health / Config.player.maxHealth)) * 100);
-    if (h !== this.lastHealth) {
-      this.lastHealth = h;
-      this.healthFill.style.transform = `scaleX(${h / 100})`;
-      toggleClass(this.healthBar, 'low', h > 0 && h <= 25);
+  private updatePlace(state: GameState, dt: number): void {
+    // Floor plans already include the room name and floor in their own header.
+    const inside = !!state.interior && !!this.game.interiors?.framework.floorMap;
+    if (this.caption.hidden !== inside) {
+      this.caption.hidden = inside;
+      this.placeTimer = 0;
     }
-    const a = Math.round(Math.max(0, Math.min(1, state.armor / Config.player.maxArmor)) * 100);
-    if (a !== this.lastArmor) {
-      this.lastArmor = a;
-      this.armorFill.style.transform = `scaleX(${a / 100})`;
+    if (inside || (this.placeTimer -= dt) > 0) return;
+    this.placeTimer = .42;
+    const { x, z } = state.playerPos;
+    let nearest = 42 ** 2;
+    let name = state.inWater ? '海湾水域' : x > 950 ? '日落栈桥' : x > 876 ? '白沙滩' : '海岸城区';
+    for (const p of this.game.world.city.places) {
+      const d = (p.door.x - x) ** 2 + (p.door.z - z) ** 2;
+      if (d < nearest) {
+        nearest = d;
+        name = p.name;
+      }
     }
+    setText(this.locationEl, name);
   }
 
   private updateDistance(state: GameState): void {
-    if (!state.waypoint) {
+    if (!state.waypoint || state.interior) {
       if (this.lastDistance !== -1) {
         this.lastDistance = -1;
         setText(this.distanceEl, '');
@@ -116,6 +115,11 @@ export class Minimap implements UiComponent {
     const w = this.canvas.width;
     const h = this.canvas.height;
     const dpr = this.dpr;
+
+    if (state.interior && this.game.interiors?.framework.floorMap) {
+      drawFloorPlan(ctx, this.game, this.game.interiors.framework.floorMap, dpr);
+      return;
+    }
 
     // Zoom out with vehicle speed; the blend is smoothed so gear changes do not pop.
     const speed = state.vehicle ? Math.min(1, Math.abs(state.vehicle.speedKmh) / M.zoomSpeedKmh) : 0;

@@ -21,7 +21,13 @@ export class HUD implements UiComponent {
   private readonly cashEl: HTMLElement;
   private readonly deltaEl: HTMLElement;
   private readonly chipsEl: HTMLElement;
+  private readonly starsRow = el('div', 'hud-stars');
   private readonly stars: HTMLElement[] = [];
+  private readonly armorRow = el('div', 'hud-armor');
+  private readonly armorFill = el('div', 'hud-armor-fill');
+  private readonly armorText = el('span', 'hud-armor-val');
+  private readonly staminaText = el('span', 'hud-ability-val');
+  private lastArmor = -1;
   private readonly weaponRow: HTMLElement;
   private readonly weaponName: HTMLElement;
   private readonly ammoEl: HTMLElement;
@@ -74,11 +80,11 @@ export class HUD implements UiComponent {
     cashRow.append(this.cashEl, this.deltaEl);
     this.chipsEl = el('div', 'hud-chips');
     this.chipsEl.hidden = true;
-    const starsRow = el('div', 'hud-stars');
+    this.starsRow.hidden = true;
     for (let i = 0; i < STAR_SLOTS; i++) {
       const s = el('span', 'hud-star', '\u2605');
       this.stars.push(s);
-      starsRow.appendChild(s);
+      this.starsRow.appendChild(s);
     }
     this.weaponRow = el('div', 'hud-weapon');
     this.weaponRow.hidden = true;
@@ -93,22 +99,28 @@ export class HUD implements UiComponent {
     this.healthFill = el('div', 'hud-health-fill');
     const healthBar = el('div', 'hud-health-bar');
     healthBar.appendChild(this.healthFill);
-    this.healthText = el('span', 'hud-health-val', '100/100');
-    this.healthRow.append(el('span', 'hud-health-label', '生命值'), healthBar, this.healthText);
+    this.healthText = el('span', 'hud-health-val', '100');
+    const armorBar = el('div', 'hud-armor-bar');
+    armorBar.append(this.armorFill);
+    this.armorRow.append(el('span', 'hud-armor-label', '护甲'), armorBar, this.armorText);
+    this.armorRow.hidden = true;
+    this.healthRow.append(el('span', 'hud-health-label', '生命'), healthBar, this.healthText);
     this.medkitRow = el('div', 'hud-medkit');
-    this.medkitText = el('span', 'hud-medkit-text', '药品 0/5 · 去医院买药');
+    this.medkitText = el('span', 'hud-medkit-text');
+    this.medkitRow.hidden = true;
     this.medkitRow.append(el('span', 'hud-medkit-icon', '+'), this.medkitText);
     this.hitFlashEl = el('div', 'hud-hit-flash');
     document.body.appendChild(this.hitFlashEl);
     this.underwaterEl = el('div', 'hud-underwater');
     document.body.appendChild(this.underwaterEl);
-    this.el.append(cashRow, this.chipsEl, starsRow, this.weaponRow, this.clockEl, this.healthRow, this.medkitRow);
+    cashRow.prepend(this.clockEl);
+    this.el.append(cashRow, this.healthRow, this.armorRow);
     // Stamina bar (耐力值)
     this.abilityRow = el('div', 'hud-ability');
     this.abilityFill = el('div', 'hud-ability-fill');
     const bar = el('div', 'hud-ability-bar');
     bar.appendChild(this.abilityFill);
-    this.abilityRow.append(el('span', 'hud-ability-label', '耐力值'), bar);
+    this.abilityRow.append(el('span', 'hud-ability-label', '耐力'), bar, this.staminaText);
     this.el.appendChild(this.abilityRow);
     // Breath bar (呼吸值) - visible in water or while recovering breath
     this.breathRow = el('div', 'hud-breath');
@@ -117,10 +129,10 @@ export class HUD implements UiComponent {
     const breathBar = el('div', 'hud-breath-bar');
     breathBar.appendChild(this.breathFill);
     this.breathText = el('span', 'hud-breath-val', '100%');
-    this.breathRow.append(el('span', 'hud-breath-label', '呼吸值'), breathBar, this.breathText);
-    this.swimHintEl = el('div', 'hud-swim-hint', 'C / Ctrl 下潜 · Space 上浮 · Shift 加速游');
+    this.breathRow.append(el('span', 'hud-breath-label', '氧气'), breathBar, this.breathText);
+    this.swimHintEl = el('div', 'hud-swim-hint', 'C 下潜   空格上浮   Shift 加速');
     this.swimHintEl.hidden = true;
-    this.el.append(this.breathRow, this.swimHintEl);
+    this.el.append(this.breathRow, this.medkitRow, this.swimHintEl, this.chipsEl, this.weaponRow, this.starsRow);
 
     this.offs.push(
       game.events.on('economy:cashChanged', (e) => this.onCashChanged(e.delta)),
@@ -144,6 +156,7 @@ export class HUD implements UiComponent {
   }
 
   private startFlash(): void {
+    setVisible(this.starsRow, true);
     this.flashLevel = Math.max(1, this.lastStarLevel);
     this.flashTimer = H.starFlashSeconds;
     for (let i = 0; i < this.flashLevel; i++) {
@@ -211,6 +224,7 @@ export class HUD implements UiComponent {
     const level = Math.max(0, Math.min(STAR_SLOTS, Math.round(state.wanted.level)));
     const wantedState = state.wanted.state;
     if (level === this.lastStarLevel && wantedState === this.lastStarState) return;
+    setVisible(this.starsRow, level > 0);
     this.lastStarLevel = level;
     this.lastStarState = wantedState;
     const cls = level === 0 || wantedState === 'none' ? 'active' : wantedState;
@@ -252,13 +266,20 @@ export class HUD implements UiComponent {
       this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
       this.hitFlashEl.style.opacity = ((this.hitFlashTimer / 0.32) * 0.65).toFixed(2);
     }
+    const armor = Math.max(0, Math.round(state.armor));
+    if (armor !== this.lastArmor) {
+      this.lastArmor = armor;
+      setVisible(this.armorRow, armor > 0);
+      this.armorFill.style.transform = `scaleX(${clamp01(armor / Config.player.maxArmor)})`;
+      setText(this.armorText, String(armor));
+    }
     const maxHp = Config.player.maxHealth;
     const hp = Math.max(0, Math.round(state.health));
     if (hp === this.lastHealth) return;
     this.lastHealth = hp;
     const pct = clamp01(hp / maxHp);
     this.healthFill.style.transform = `scaleX(${pct})`;
-    setText(this.healthText, `${hp}/${Math.round(maxHp)}`);
+    setText(this.healthText, String(hp));
     toggleClass(this.healthRow, 'mid', pct <= 0.5 && pct > 0.25);
     toggleClass(this.healthRow, 'low', pct <= 0.25);
   }
@@ -266,13 +287,15 @@ export class HUD implements UiComponent {
   private updateMedkits(state: GameState): void {
     const count = Math.max(0, Math.round(state.medkits));
     const hurt = state.health <= 55;
-    const key = `${count}|${hurt ? 1 : 0}`;
+    const wounded = state.health < Config.player.maxHealth;
+    const key = `${count}|${hurt ? 2 : wounded ? 1 : 0}`;
     if (key === this.lastMedkitKey) return;
     this.lastMedkitKey = key;
+    setVisible(this.medkitRow, wounded && (hurt || count > 0));
     if (count > 0) {
-      setText(this.medkitText, `药品 ${count}/5 · 按 H 吃药回血`);
+      setText(this.medkitText, `H 用药    余 ${count}/5`);
     } else {
-      setText(this.medkitText, hurt ? '药品 0/5 · 受伤请去【医院】买药！' : '药品 0/5 · 去医院买药');
+      setText(this.medkitText, '药品用尽 · 医院补给');
     }
     toggleClass(this.medkitRow, 'has', count > 0);
     toggleClass(this.medkitRow, 'warn', count === 0 && hurt);
@@ -283,6 +306,7 @@ export class HUD implements UiComponent {
     const pct = Math.round(clamp01(state.abilityCharge) * 100);
     if (pct === this.lastAbilityPct) return;
     this.lastAbilityPct = pct;
+    setText(this.staminaText, String(pct));
     this.abilityFill.style.transform = `scaleX(${pct / 100})`;
     toggleClass(this.abilityRow, 'low', pct <= 25);
   }

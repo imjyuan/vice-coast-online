@@ -2,71 +2,52 @@
   position: absolute;
   left: var(--hud-margin);
   bottom: var(--hud-margin);
-  width: 260px;
+  width: var(--radar-width);
   pointer-events: none;
-  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.6));
+  overflow: hidden;
+  border-radius: 12px;
+  background: #0c2833ec;
+  box-shadow: 0 3px 14px #041f3159, 0 0 0 1px #c6f4e44d;
+  border: 3px solid #0c2833;
 }
-
 .minimap canvas {
   display: block;
-  width: 260px;
-  height: 200px;
-  border: 2px solid rgba(10, 10, 14, 0.95);
-  border-radius: 6px;
-  background: #16324f;
-  box-sizing: border-box;
-}
-
-.minimap-bars {
-  display: flex;
-  gap: 4px;
-  margin-top: 5px;
-  height: 7px;
-}
-
-.minimap-bar {
-  flex: 1;
-  background: rgba(0, 0, 0, 0.72);
-  border: 1px solid rgba(0, 0, 0, 0.9);
-  overflow: hidden;
-}
-
-.minimap-bar-fill {
-  height: 100%;
   width: 100%;
-  transform-origin: left center;
-  transform: scaleX(1);
-  transition: transform 0.15s linear;
+  height: auto;
+  aspect-ratio: 13 / 10;
+  border-radius: 8px;
+  background: #16324f;
 }
-
-.minimap-bar-health .minimap-bar-fill {
-  background: var(--color-health);
+.minimap-caption {
+  padding: 6px 8px 4px;
+  font: 600 13px/1.3 var(--font-ui);
+  color: #fff2da;
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+  align-items: center;
 }
-
-.minimap-bar-armor .minimap-bar-fill {
-  background: var(--color-armor);
+.minimap-caption[hidden] { display: none }
+.minimap-location {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-
-.minimap-bar.low .minimap-bar-fill {
-  animation: minimap-low-blink 0.7s steps(2, end) infinite;
+.minimap-location::before {
+  display: inline-block;
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin: 0 8px 1px 0;
+  transform: rotate(45deg);
+  background: #ffcb88;
 }
-
-@keyframes minimap-low-blink {
-  to {
-    opacity: 0.35;
-  }
+.minimap-distance { font-variant-numeric: tabular-nums; color: #85f6d9; white-space: nowrap }
+.minimap-distance:empty::after { content: 'M 地图' }
+@media (max-width: 900px), (max-height: 590px) {
+  .minimap-caption { font-size: 11px; padding: 5px 5px 3px }
+  .minimap-location::before { display: none }
 }
-
-.minimap-distance {
-  margin-top: 4px;
-  text-align: right;
-  font: 15px var(--font-display);
-  letter-spacing: 0.5px;
-  color: var(--color-text);
-  text-shadow: var(--shadow-text);
-  min-height: 17px;
-}
-
-.minimap-distance:empty {
-  visibility: hidden;
+@media (max-width: 580px) {
+  .minimap { bottom: calc(var(--hud-margin) + 100px) }
 }

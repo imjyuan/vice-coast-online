@@ -52,16 +52,19 @@ export function buildBeachPier(ctx: BuildContext, rng: Random, seabed: number): 
     const z = s * 4.3;
     // Keep one simple collider per run of open railings.
     physics.addStaticCuboid(onSlope(0.55, z), { x: run / 2, y: 0.55, z: 0.08 }, { entity: entities.wood, rotation });
-    physics.addStaticCuboid({ x: center, y: top + 0.55, z }, { x: span / 2, y: 0.55, z: 0.08 }, { entity: entities.wood });
+    const rails = s < 0 ? [[start, 958.5], [963.5, end]] : [[start, end]];
+    for (const [a, b] of rails) physics.addStaticCuboid({ x: (a + b) / 2, y: top + .55, z },
+      { x: (b - a) / 2, y: .55, z: .08 }, { entity: entities.wood });
     for (const h of [0.34, 0.68, 1.04]) {
       const tint = h < 1 ? CREAM : TEAL;
       slopeBox(flat, h, z, 0.11, 0.15, tint);
-      flat.addBox(center, top + h, z, span, 0.11, 0.15, tint);
+      for (const [a, b] of rails) flat.addBox((a + b) / 2, top + h, z, b - a, 0.11, 0.15, tint);
     }
     for (let i = 0; i < 2; i++) {
       flat.addBox(shore + i * 4, base + (top - base) * i / 2 + 0.5, z, 0.2, 1.18, 0.2, CREAM);
     }
     for (let x = start; x <= end; x += 3) {
+      if (s < 0 && x > 958.5 && x < 963.5) continue;
       flat.addBox(x, top + 0.54, z, 0.2, 1.16, 0.2, CREAM);
       if ((x - start) % 12 === 0) {
         flat.addBox(x, top + 1.35, z, 0.15, 0.55, 0.15, TEAL);

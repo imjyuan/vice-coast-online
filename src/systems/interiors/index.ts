@@ -5,6 +5,8 @@ import type { Game } from '../../core/Game';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 import { Interiors, type InteriorDefinition } from '../../world/interiors/Interiors';
 
+import { CoastLife } from './CoastLife';
+
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -24,13 +26,20 @@ interface VillaStation {
 const VILLA_STATIONS: readonly VillaStation[] = [
   { id: 'bar', x: 829.2, y: 0.05, z: 54.5, radius: 2.6, label: '饮用热带冰沙 (+35 生命)' },
   { id: 'dj', x: 827.2, y: 0.05, z: 48.2, radius: 2.6, label: '开关别墅音响' },
-  { id: 'sofa1', x: 835.2, y: 0.05, z: 54.5, radius: 2.4, label: '休息并快速存档' },
-  { id: 'sofa2', x: 836.0, y: 4.05, z: 53.5, radius: 2.4, label: '休息并快速存档 (二楼VIP)' },
+  { id: 'wardrobe', x: 825.96, y: 4.1, z: 50.33, radius: 1.48, label: '试穿衣橱里的服装' },
+  { id: 'bed', x: 828.56, y: 4.1, z: 48.17, radius: 2.13, label: '在卧室休息并保存' },
+  { id: 'vinyl', x: 832.39, y: 4.1, z: 56.91, radius: 1.84, label: '开关留声机' },
+  { id: 'north', x: 845.481, y: 4.1, z: 44.466, radius: 1.54, label: '坐在阳台看海' },
+  { id: 'south', x: 845.481, y: 4.1, z: 55.534, radius: 1.54, label: '坐在阳台看海' },
+  { id: 'sofa1', x: 835.2, y: 0.05, z: 54.5, radius: 2.4, label: '沙发休息并存档' },
+  { id: 'sofa2', x: 836.0, y: 4.05, z: 53.5, radius: 2.4, label: '坐在二楼沙发休息并存档' },
   { id: 'safe', x: 826.8, y: 4.05, z: 55.8, radius: 2.3, label: '打开别墅保险箱 (+$500)' },
 ];
 
 export class InteriorsSystem implements GameSystem {
   readonly framework: Interiors;
+  readonly life: CoastLife;
+  private readonly showPrompt = (label: string | null) => this.setPrompt(label);
   private readonly prompt = { key: 'E', text: '' };
   private promptShown = false;
   private villaSafeReadyAt = 0;
@@ -38,10 +47,12 @@ export class InteriorsSystem implements GameSystem {
 
   constructor(private readonly game: Game) {
     this.framework = new Interiors(game);
+    this.life = new CoastLife(game, this.framework);
   }
 
   init(): void {
-    if (this.game.systems.has('world')) this.framework.buildDoorMarkers(this.game.world.landmarks.list);
+    if (!this.game.systems.has('world')) return;
+    this.life.init();
   }
 
   // --- Public API (TEAM-PLAN §3.6) -------------------------------------------
@@ -84,11 +95,9 @@ export class InteriorsSystem implements GameSystem {
     this.framework.update(dt);
     if (!this.game.systems.has('player')) return;
     const player = this.game.player;
-    if (player.isMounted || !player.isAlive || this.framework.transitioning) {
-      this.setPrompt(null);
-      return;
-    }
+    if (!this.game.systems.has('world')) return;
     const pos = player.position;
+    if (this.life.update(dt, pos, this.showPrompt)) return;
     if (this.framework.current) {
       const exit = this.framework.currentExitTrigger();
       const near = exit !== null && exit.distanceToSquared(pos) < Config.interiors.doorRadius ** 2 * 1.5;
@@ -98,21 +107,16 @@ export class InteriorsSystem implements GameSystem {
     }
     const door = this.framework.doorNear(pos, Config.interiors.doorRadius);
     if (!door || !door.interiorId) {
-      this.updateVillaStations(pos);
+      if (this.game.state.prompts.some(p => p !== this.prompt && p.key === 'E')) this.setPrompt(null);
+      else if (!this.life.street(pos, this.showPrompt)) this.updateVillaStations(pos);
       return;
     }
-    // Stores lock their doors for the rest of the day after a hold-up.
-    const open = this.framework.has(door.interiorId) && !(this.game.shops?.isStoreClosed(door.interiorId) ?? false);
-    this.setPrompt(open ? `进入 ${door.name}` : `${door.name} (已打烊)`);
+    // After a hold-up the public floor stays accessible, but the staff and services are off duty.
+    const closed = this.game.shops?.isStoreClosed(door.interiorId) ?? false;
+    this.setPrompt('进入 ' + door.name + (closed ? '（暂停营业）' : ''));
     if (this.game.input.wasPressed('KeyE')) {
-      if (open) void this.framework.enter(door.interiorId);
-      else {
-        this.game.events.emit('notification', {
-          text: `${door.name} 已打烊。`,
-          kind: 'info',
-        });
-        this.game.audio.play('store.closed');
-      }
+      this.game.input.consume('KeyE');
+      void this.framework.enter(door.interiorId);
     }
   }
 
@@ -141,13 +145,15 @@ export class InteriorsSystem implements GameSystem {
 
   private updateVillaStations(pos: V3): void {
     let hit: VillaStation | null = null;
+    let best = Infinity;
     for (const s of VILLA_STATIONS) {
       if (Math.abs(pos.y - s.y) > 1.8) continue;
       const dx = pos.x - s.x;
       const dz = pos.z - s.z;
-      if (dx * dx + dz * dz <= s.radius * s.radius) {
+      const d = dx * dx + dz * dz;
+      if (d <= s.radius * s.radius && d < best) {
+        best = d;
         hit = s;
-        break;
       }
     }
     if (!hit) {
@@ -157,18 +163,32 @@ export class InteriorsSystem implements GameSystem {
     this.setPrompt(hit.label);
     if (!this.game.input.wasPressed('KeyE')) return;
 
-    if (hit.id === 'bar') {
+    this.game.input.consume('KeyE');
+    if (hit.id === 'wardrobe') {
+      this.life.wardrobe(Math.PI / 2);
+    } else if (hit.id === 'north' || hit.id === 'south') {
+      this.life.sitAt({ x: hit.x, y: 4.09, z: hit.z }, Math.PI / 2, .151);
+    } else if (hit.id === 'bed') {
+      this.life.panel.choose('海景别墅', '补满体力和生命，起床后自动保存。', ['休息 3 小时', '睡到早上 7 点', '稍后再说'], choice => {
+        if (choice === 2) return;
+        this.game.time.addHours(choice ? (31 - this.game.time.hour) % 24 || 24 : 3);
+        this.game.player.entity.stamina = 1;
+        this.game.player.heal(100);
+        this.game.save.save();
+      });
+    } else if (hit.id === 'bar') {
       const ent = this.game.player.entity;
       ent.health = Math.min(Config.player.maxHealth, ent.health + 35);
       this.game.audio?.play('pickup.health');
       this.game.events.emit('notification', { text: '饮用热带冰沙！生命值 +35', kind: 'info' });
-    } else if (hit.id === 'dj') {
+    } else if (hit.id === 'dj' || hit.id === 'vinyl') {
       this.villaMusicOn = !this.villaMusicOn;
       this.game.audio?.radio(this.villaMusicOn);
       this.game.events.emit('notification', { text: this.villaMusicOn ? '别墅音响：已开启' : '别墅音响：已关闭', kind: 'info' });
     } else if (hit.id === 'sofa1' || hit.id === 'sofa2') {
       const ent = this.game.player.entity;
       ent.health = Config.player.maxHealth;
+      this.life.sitAt(hit.id === 'sofa1' ? { x: 835, y: .136, z: 55.7 } : { x: 836, y: 4.136, z: 55 }, Math.PI, .209);
       this.game.save.save();
       this.game.audio?.play('ui.select');
       this.game.events.emit('notification', { text: '休息恢复并已保存进度！', kind: 'info' });
@@ -203,7 +223,14 @@ export class InteriorsSystem implements GameSystem {
     }
   }
 
+  serialize(): unknown { return this.life.journal.serialize(); }
+
+  deserialize(data: unknown): void {
+    if (this.game.systems.has('world')) this.life.restore(data);
+  }
+
   dispose(): void {
+    this.life.dispose();
     this.setPrompt(null);
     this.framework.dispose();
   }

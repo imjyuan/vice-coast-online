@@ -28,7 +28,7 @@ export const UiConfig = {
   map: {
     /** Offscreen static layer resolution. 1 px/m keeps roads crisp when the full map zooms in. */
     staticPxPerMeter: 1,
-    halfExtent: 1000,
+    halfExtent: 1270,
     minZoom: 0.3,
     maxZoom: 4,
     startZoom: 1.0,

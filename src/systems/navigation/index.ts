@@ -2,7 +2,9 @@ import { Vector3 } from 'three';
 import type { V3 } from '../../core/entities';
 import type { Game } from '../../core/Game';
 import type { Blip } from '../../core/GameState';
-import type { INavigationPeer } from '../../core/peers';
+import { BEACON, LIGHT_DOOR, LIGHT_START } from '../../world/city/BeaconSite';
+import { directory } from '../../world/interiors/Floors';
+import type { FloorTarget, INavigationPeer } from '../../core/peers';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 import { NavConfig as N } from './config';
 
@@ -16,6 +18,8 @@ export class NavigationSystem implements GameSystem, INavigationPeer {
   private readonly waypointPos: V3 = { x: 0, y: 0, z: 0 };
   private readonly waypointBlip: Blip = { id: 'waypoint', kind: 'waypoint', position: this.waypointPos, label: 'Waypoint' };
   private hasWaypoint = false;
+  floorTarget?: FloorTarget;
+  private arrivalRadius: number = N.arriveDistance;
   /** Route points are recycled so re-planning never allocates in steady state. */
   private readonly pointPool: V3[] = [];
   private strayTimer = 0;
@@ -35,8 +39,9 @@ export class NavigationSystem implements GameSystem, INavigationPeer {
 
   // --- INavigationPeer -----------------------------------------------------------
 
-  setWaypoint(pos: V3 | null): void {
+  setWaypoint(pos: V3 | null, arrivalRadius: number = N.arriveDistance, floor?: FloorTarget): void {
     const s = this.game.state;
+    this.floorTarget = pos ? floor : undefined;
     if (!pos) {
       if (!this.hasWaypoint) return;
       this.hasWaypoint = false;
@@ -47,6 +52,7 @@ export class NavigationSystem implements GameSystem, INavigationPeer {
       this.rebuildBlips();
       return;
     }
+    this.arrivalRadius = Number.isFinite(arrivalRadius) ? Math.max(1, Math.min(N.arriveDistance, arrivalRadius)) : N.arriveDistance;
     this.waypointPos.x = pos.x;
     this.waypointPos.y = pos.y;
     this.waypointPos.z = pos.z;
@@ -73,7 +79,7 @@ export class NavigationSystem implements GameSystem, INavigationPeer {
 
   routeTo(pos: V3): Vector3[] {
     if (!this.game.systems.has('world') || !this.game.systems.has('player')) return [];
-    const pts = this.game.world.roadGraph.routeBetween(this.game.player.position, pos);
+    const pts = this.game.world.roadGraph.routeBetween(this.game.interiors?.framework.streetExit() ?? this.game.player.position, pos);
     if (pts.length === 0) return pts;
     pts.push(new Vector3(pos.x, pos.y, pos.z));
     return pts;
@@ -88,14 +94,16 @@ export class NavigationSystem implements GameSystem, INavigationPeer {
 
   update(): void {
     if (!this.hasWaypoint || !this.game.systems.has('player')) return;
+    if (this.game.state.interior) return;
     this.strayTimer -= this.game.time.realDt;
     if (this.strayTimer > 0) return;
     this.strayTimer = N.strayCheckInterval;
-    const p = this.game.player.position;
+    const p = this.game.interiors?.framework.streetExit() ?? this.game.player.position;
     const dx = p.x - this.waypointPos.x;
     const dz = p.z - this.waypointPos.z;
-    if (dx * dx + dz * dz < N.arriveDistance * N.arriveDistance) {
-      this.setWaypoint(null);
+    if (dx * dx + dz * dz < this.arrivalRadius ** 2 && Math.abs(p.y - this.waypointPos.y) < 5) {
+      if (!this.floorTarget) this.setWaypoint(null);
+      else this.distanceAlong = 0;
       return;
     }
     this.measureRoute(p);
@@ -128,8 +136,25 @@ export class NavigationSystem implements GameSystem, INavigationPeer {
     this.strayTimer = N.strayCheckInterval;
     if (!this.game.systems.has('world') || !this.game.systems.has('player')) return;
     const graph = this.game.world.roadGraph;
-    const from = this.game.player.position;
-    const target = this.waypointPos;
+    const from = this.game.interiors?.framework.streetExit() ?? this.game.player.position;
+    const destination = this.waypointPos;
+    // Approach the island along its gangway. A straight line to the
+    // lighthouse from a different part of the beach cuts through deep water.
+    const viaBridge = Math.hypot(destination.x-LIGHT_DOOR.x,destination.z-LIGHT_DOOR.z) < 1 &&
+      !(from.x >= LIGHT_START.x && Math.abs(from.z-BEACON.z) < (from.x > BEACON.x-BEACON.radius ? 13 : 2.5));
+    const target = viaBridge ? LIGHT_START : destination;
+    const finish = () => {
+      if (viaBridge) route.push(this.point(route.length,destination.x,destination.y,destination.z));
+      for (let i = 1; i < route.length; i++) this.routeLength += Math.hypot(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z);
+      this.measureRoute(from,false);
+    };
+    // Walk the last metres directly, without a detour to a road intersection.
+    const direct = Math.hypot(target.x - from.x, target.z - from.z);
+    if (this.arrivalRadius < N.arriveDistance && (direct < 52 || (target.x > 870 && from.x > 870))) {
+      route.push(this.point(0, from.x, from.y, from.z), this.point(1, target.x, target.y, target.z));
+      finish();
+      return;
+    }
     const ids = graph.astar(graph.nearestNode(from).id, graph.nearestNode(target).id);
     if (!ids) {
       this.distanceAlong = Math.hypot(target.x - from.x, target.z - from.z);
@@ -154,8 +179,7 @@ export class NavigationSystem implements GameSystem, INavigationPeer {
       n--;
     }
     route.push(this.point(n++, target.x, target.y, target.z));
-    for (let i = 1; i < route.length; i++) this.routeLength += Math.hypot(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z);
-    this.measureRoute(from, false);
+    finish();
   }
 
   /** Nearest route segment to the player; re-plans when they strayed, else updates the distance left. */
@@ -201,13 +225,22 @@ export class NavigationSystem implements GameSystem, INavigationPeer {
   }
 
   serialize(): unknown {
-    return { waypoint: this.hasWaypoint ? { ...this.waypointPos } : null };
+    return { waypoint: this.hasWaypoint ? { ...this.waypointPos } : null, arrivalRadius: this.arrivalRadius,
+      floor: this.floorTarget && { address: this.floorTarget.address, stop: this.floorTarget.stop } };
   }
 
   deserialize(data: unknown): void {
-    const d = data as { waypoint?: V3 | null } | null;
+    const d = data as { waypoint?: V3 | null; arrivalRadius?: number; floor?: Partial<FloorTarget> } | null;
     if (!d) return;
-    if (d.waypoint && typeof d.waypoint.x === 'number') this.setWaypoint(d.waypoint);
+    if (d.floor && this.game.systems.has('world')) {
+      const place = this.game.world.city.places.find(p => p.id === d.floor?.address);
+      const stop = d.floor.stop;
+      if (place && stop) {
+        const name = stop === 'RF' && place.roof ? '观景露台' : directory(place).find(f => f.number + 'F' === stop)?.name;
+        if (name) return this.setWaypoint(place.door, 1.75, { address: place.id, stop, name });
+      }
+    }
+    if (d.waypoint && [d.waypoint.x, d.waypoint.y, d.waypoint.z].every(Number.isFinite)) this.setWaypoint(d.waypoint, d.arrivalRadius);
     else this.setWaypoint(null);
   }
 

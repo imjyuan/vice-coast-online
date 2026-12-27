@@ -1,270 +1,132 @@
 .hud {
   position: absolute;
-  top: var(--hud-margin);
   right: var(--hud-margin);
+  top: var(--hud-margin);
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
+  align-items: stretch;
+  gap: 7px;
+  min-width: 164px;
+  padding: 10px 14px 12px;
+  color: #fff3dc;
+  background: linear-gradient(110deg, #0b3036e6, #0d2330e6);
+  border: 1px solid #d5ffe526;
+  border-top-color: #ffe5a86b;
+  border-radius: 12px;
+  box-shadow: 0 3px 15px #031e282c;
+  font: 600 12px/1.2 var(--font-ui);
+  font-variant-numeric: tabular-nums;
   pointer-events: none;
-  text-align: right;
 }
-
-.hud-cash-row {
-  position: relative;
+.hud [hidden], .hud[hidden] { display: none }
+.hud-cash-row, .hud-weapon, .hud-speed {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
 }
-
-.hud-cash {
-  font: 34px/1 var(--font-display);
-  letter-spacing: 1px;
-  color: var(--color-cash);
-  text-shadow:
-    0 0 1px rgba(0, 0, 0, 0.9),
-    0 2px 3px rgba(0, 0, 0, 0.9);
+.hud-cash-row { position: relative; padding-bottom: 6px; border-bottom: 1px solid #9debd82b }
+.hud-clock { display: flex; align-items: center; gap: 6px; color: #ffda96; font-size: 14px }
+.hud-clock::before {
+  content: '';
+  width: 12px; height: 12px;
+  border: 1.5px solid; border-radius: 50%;
+  background: linear-gradient(currentColor 0 0) 50% 29% / 1.3px 39% no-repeat,
+    linear-gradient(currentColor 0 0) 73% 55% / 35% 1.3px no-repeat;
 }
-
+.hud-cash { font-size: 22px; font-weight: 800; line-height: 1; color: #94ffce }
 .hud-cash-delta {
   position: absolute;
-  right: 0;
-  top: 100%;
-  font: 22px/1 var(--font-display);
-  letter-spacing: 1px;
-  text-shadow: var(--shadow-text);
+  right: calc(100% + 22px);
+  top: 0;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: #0d2530de;
+  font-size: 16px;
+  font-weight: 800;
   opacity: 0;
-  transform: translateY(0);
   white-space: nowrap;
 }
+.hud-cash-delta.gain { color: #88ffc4 }
+.hud-cash-delta.loss { color: #ffa095 }
+.hud-chips { font-size: 14px; color: #ffd699; text-align: right }
+.hud-stars { display: flex; justify-content: space-between; font-size: 19px; line-height: 1 }
+.hud-star { color: #ffffff36; transition: color .12s linear }
+.hud-star.active { color: #ff7975 }
+.hud-star.searching { color: #ffd077 }
+.hud-star.responding { color: #8ce3ff }
+.hud-star.flash { animation: hud-blink .32s steps(2,end) infinite }
+.hud-weapon { border-top: 1px solid #9debd82b; padding-top: 6px }
+.hud-weapon-name { font-size: 13px }
+.hud-ammo { color: #fffef4; font-size: 18px; line-height: 1; white-space: nowrap }
+.hud-ammo .reserve { color: #b7d7d3; font-size: 14px }
+.hud-ammo.reloading, .hud-breath.low { animation: hud-blink .55s steps(2,end) infinite }
+@keyframes hud-blink { to { opacity: .48 } }
 
-.hud-cash-delta.gain {
-  color: var(--color-cash);
-}
-
-.hud-cash-delta.loss {
-  color: var(--color-cash-neg);
-}
-
-.hud-chips {
-  font: 20px/1 var(--font-display);
-  color: var(--color-accent-yellow);
-  text-shadow: var(--shadow-text);
-  margin-top: 4px;
-}
-
-.hud-stars {
-  display: flex;
-  gap: 2px;
-  margin-top: 6px;
-  font: 24px/1 var(--font-ui);
-}
-
-.hud-star {
-  color: rgba(255, 255, 255, 0.18);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
-  transition: color 0.12s linear;
-}
-
-.hud-star.active {
-  color: var(--color-star-active);
-  text-shadow:
-    0 0 6px rgba(255, 59, 59, 0.55),
-    0 1px 2px rgba(0, 0, 0, 0.9);
-}
-
-.hud-star.searching {
-  color: var(--color-star-search);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
-}
-
-.hud-star.responding {
-  color: var(--color-star-respond);
-  -webkit-text-stroke: 1.2px #ffffff;
-  text-shadow: 0 0 3px rgba(255, 255, 255, 0.5);
-}
-
-.hud-star.flash {
-  animation: hud-star-flash 0.32s steps(2, end) infinite;
-}
-
-@keyframes hud-star-flash {
-  to {
-    color: rgba(255, 255, 255, 0.15);
-  }
-}
-
-.hud-weapon {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin-top: 8px;
-}
-
-.hud-weapon[hidden] {
-  display: none;
-}
-
-.hud-weapon-name {
-  font: 13px var(--font-ui);
-  text-transform: uppercase;
-  letter-spacing: 1.5px;
-  color: var(--color-muted);
-  text-shadow: var(--shadow-text);
-}
-
-.hud-ammo {
-  font: 26px/1 var(--font-display);
-  color: var(--color-text);
-  text-shadow: var(--shadow-text);
-}
-
-.hud-ammo .reserve {
-  color: var(--color-muted);
-  font-size: 20px;
-}
-
-.hud-ammo.reloading {
-  animation: hud-ammo-blink 0.5s steps(2, end) infinite;
-}
-
-@keyframes hud-ammo-blink {
-  to {
-    opacity: 0.35;
-  }
-}
-
-.hud-clock {
-  margin-top: 6px;
-  font: 15px/1 var(--font-display);
-  letter-spacing: 1px;
-  color: var(--color-muted);
-  text-shadow: var(--shadow-text);
-}
-
-/* Special-ability meter (characters system); thin bar in the health/armor bar style. */
-.hud-ability {
-  display: flex;
+.hud-ability, .hud-health, .hud-breath, .hud-armor {
+  display: grid;
   align-items: center;
+  grid-template-columns: auto 1fr 2.5em;
   gap: 8px;
-  margin-top: 6px;
+  letter-spacing: .04em;
 }
-
-.hud-ability-label {
-  font: 11px var(--font-ui);
-  text-transform: uppercase;
-  letter-spacing: 1.5px;
-  color: var(--color-muted);
-  text-shadow: var(--shadow-text);
+.hud-health { --meter: #80ebba }
+.hud-ability { --meter: #ffcc83 }
+.hud-armor { --meter: #91bcff }
+.hud-breath { --meter: #73e6ff }
+.hud-health.mid { --meter: #ffb270 }
+.hud .low { --meter: #ff786e; color: #ffb1a7 }
+.hud [class$="-bar"] { height: 6px; background: #a6dcd52b; border-radius: 4px; overflow: hidden }
+.hud [class$="-fill"] {
+  height: 100%; background: var(--meter); transform-origin: left;
+  transition: transform .1s linear, background-color .18s ease;
 }
-
-.hud-ability-bar {
-  width: 120px;
-  height: 6px;
-  background: rgba(0, 0, 0, 0.72);
-  border: 1px solid rgba(0, 0, 0, 0.9);
-  overflow: hidden;
-}
-
-.hud-ability-fill {
-  height: 100%;
-  width: 100%;
-  background: #35e6ff;
-  transform-origin: left center;
-  transform: scaleX(1);
-  transition: transform 0.12s linear, background-color 0.18s ease;
-}
-
-.hud-ability.low .hud-ability-fill {
-  background: #ff5c5c;
-}
-
-.hud-health {
+.hud [class$="-val"] { text-align: right; letter-spacing: 0; color: var(--meter) }
+.hud-medkit, .hud-swim-hint {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-}
-
-.hud-health-label,
-.hud-health-val {
-  font: 12px/1 var(--font-ui);
-  font-weight: 700;
-  color: #ffffff;
-  text-shadow: var(--shadow-text);
-}
-
-.hud-health-bar {
-  width: 140px;
-  height: 11px;
-  background: rgba(0, 0, 0, 0.78);
-  border: 1.5px solid rgba(255, 255, 255, 0.35);
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-.hud-health-fill {
-  height: 100%;
-  width: 100%;
-  background: #4ee06a;
-  transform-origin: left center;
-  transform: scaleX(1);
-  transition: transform 0.14s ease-out, background-color 0.18s ease;
-}
-
-.hud-health.mid .hud-health-fill {
-  background: #ffd23f;
-}
-
-.hud-health.low .hud-health-fill {
-  background: #ff3b3b;
-}
-
-.hud-medkit {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.58);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  font: 11px/1.2 var(--font-ui);
-  font-weight: 700;
-  color: #d8e2ee;
-  text-shadow: var(--shadow-text);
-}
-
-.hud-medkit-icon {
-  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
-  background: #ff3b3b;
-  color: #ffffff;
-  font-weight: 900;
-  font-size: 12px;
-  line-height: 1;
+  gap: 7px;
+  background: #03192091;
+  border-radius: 5px;
+  padding: 5px;
+  font-size: 11px;
+  color: #bceeff;
 }
-
-.hud-medkit.has {
-  border-color: rgba(78, 224, 106, 0.65);
-  color: #8fff9f;
+.hud-medkit-icon { background: #ff7569; font: 900 14px/14px Arial; width: 14px; border-radius: 3px; color: white; text-align: center }
+.hud-medkit.has { color: #90eaca }
+.hud-medkit.has .hud-medkit-icon { background: #309b80 }
+.hud-medkit.warn { color: #ffb2a1 }
+.hud-speed {
+  position: fixed;
+  bottom: var(--hud-margin);
+  right: var(--hud-margin);
+  padding: 9px 15px;
+  background: #0d2735e6;
+  border-radius: 9px;
+  border-bottom: 2px solid #74efd0;
+  gap: 9px;
+  color: #fff5e0;
 }
-
-.hud-medkit.has .hud-medkit-icon {
-  background: #36c959;
+.hud-speed strong { font: italic 36px/1 var(--font-display); min-width: 1.2em; text-align: right }
+.hud-speed span { font-size: 16px; color: #79f5d4 }
+.hud-speed small { font-size: 12px }
+@media(max-height: 590px), (max-width: 900px) {
+  .hud { min-width: 136px; gap: 4px; padding: 7px 10px 8px; font-size: 11px; border-radius: 8px }
+  .hud-cash { font-size: 18px }
+  .hud-clock { font-size: 12px }
+  .hud-speed { padding: 7px 10px; gap: 6px }
+  .hud-speed strong { font-size: 25px }
+  .hud-stars { font-size: 15px }
 }
-
-.hud-medkit.warn {
-  border-color: rgba(255, 68, 68, 0.85);
-  background: rgba(95, 10, 10, 0.72);
-  color: #ff9c9c;
-  animation: hud-ammo-blink 0.65s steps(2, end) infinite;
+@media(max-width: 580px) {
+  .hud { min-width: 115px }
+  .hud-clock::before { display: none }
+  .hud-speed { bottom: calc(var(--hud-margin) + 105px) }
 }
-
+@media(prefers-reduced-motion: reduce) {
+  .hud *, .hud .hud-star.flash { animation: none; transition: none }
+}
 .hud-hit-flash {
   position: fixed;
   inset: 0;
@@ -272,61 +134,6 @@
   opacity: 0;
   z-index: 900;
   box-shadow: inset 0 0 90px 28px rgba(220, 20, 20, 0.85);
-}
-
-.hud-breath {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-}
-
-.hud-breath[hidden],
-.hud-swim-hint[hidden] {
-  display: none;
-}
-
-.hud-breath-label,
-.hud-breath-val {
-  font: 12px/1 var(--font-ui);
-  font-weight: 700;
-  color: #bceeff;
-  text-shadow: var(--shadow-text);
-}
-
-.hud-breath-bar {
-  width: 120px;
-  height: 8px;
-  background: rgba(0, 18, 30, 0.78);
-  border: 1px solid rgba(110, 220, 255, 0.45);
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-.hud-breath-fill {
-  height: 100%;
-  width: 100%;
-  background: linear-gradient(90deg, #1aa3e8, #5be9ff);
-  transform-origin: left center;
-  transform: scaleX(1);
-  transition: transform 0.1s linear, background-color 0.18s ease;
-}
-
-.hud-breath.low .hud-breath-fill {
-  background: #ff4242;
-  animation: hud-ammo-blink 0.45s steps(2, end) infinite;
-}
-
-.hud-breath.low .hud-breath-label,
-.hud-breath.low .hud-breath-val {
-  color: #ff7a7a;
-}
-
-.hud-swim-hint {
-  margin-top: 3px;
-  font: 11px/1.2 var(--font-ui);
-  color: rgba(210, 240, 255, 0.85);
-  text-shadow: var(--shadow-text);
 }
 
 .hud-underwater {
@@ -348,7 +155,7 @@
   box-shadow: inset 0 0 120px 36px rgba(155, 18, 32, 0.75);
 }
 
-/* The HUD fades while a menu owns the screen (GTA V hides it in the pause menu). */
+/* Hide in-world controls while a menu owns the screen. */
 .ui-root.menu-open .hud,
 .ui-root.menu-open .minimap,
 .ui-root.menu-open .bottom-stack,
@@ -363,21 +170,3 @@
 .ui-root .notifications {
   transition: opacity 0.25s linear;
 }
-
-.hud-speed {
-  position: fixed;
-  bottom: max(28px, 5vh);
-  right: max(24px, 3vw);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 16px;
-  background: linear-gradient(95deg, #111629de, #111629a8);
-  border-radius: 4px;
-  border-bottom: 3px solid #76f5df;
-}
-.hud-speed[hidden] { display: none }
-.hud-speed strong { font: italic 38px/1 var(--font-display); min-width: 1.5em }
-.hud-speed span { font: 900 17px/1 var(--font-ui); color: #7affdf }
-.hud-speed small { font: 700 13px var(--font-ui); color: #fff6db }
-.hud-clock, .hud-ability-label { color: #fff; text-shadow: 0 1px 4px #000, 0 0 2px #000 }

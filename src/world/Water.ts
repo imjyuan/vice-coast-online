@@ -1,9 +1,11 @@
-import { Color, type DataTexture, Vector2, DoubleSide, Group, Mesh, PlaneGeometry, ShaderMaterial, UniformsLib, UniformsUtils, Vector3 } from 'three';
+import { Color, type MeshStandardMaterial, Matrix4, type DataTexture, Vector2, DoubleSide, Group, Mesh, PlaneGeometry, ShaderMaterial, UniformsLib, UniformsUtils, Vector3 } from 'three';
+import { SeaMirror } from './SeaMirror';
 import { Config } from '../core/Config';
 import type { V3 } from '../core/entities';
 import type { Events } from '../core/Events';
 import type { Rect } from '../data/districts';
 import { Groups, type Physics } from '../physics/Physics';
+import { waveProfile } from './city/Shore';
 import { isOnLand } from './city/Ground';
 import type { StaticEntities } from './city/StaticEntities';
 
@@ -32,10 +34,13 @@ const WATER_VOLUMES: Rect[] = [
 
 const vertexShader = /* glsl */ `
   #include <fog_pars_vertex>
+  uniform mat4 uSeaProjection;
+  varying vec4 vSeaUv;
   varying vec3 vWorldPos;
   void main() {
     vec4 worldPosition = modelMatrix * vec4(position, 1.0);
     vWorldPos = worldPosition.xyz;
+    vSeaUv = uSeaProjection * vec4(position, 1.);
     vec4 mvPosition = viewMatrix * worldPosition;
     gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
@@ -54,16 +59,21 @@ const fragmentShader = /* glsl */ `
   varying vec3 vWorldPos;
 
   uniform sampler2D uNoise;
+  uniform sampler2D uSeaImage;
+  uniform float uSeaMix;
+  varying vec4 vSeaUv;
   uniform float uNight;
   uniform float uBeach;
   uniform float uCoast;
   uniform vec2 uEnds;
+  ${waveProfile}
 
   void main() {
     vec2 p = vWorldPos.xz;
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
-    float dx = max(p.x - uCoast, 0.);
-    float beach = uBeach * step(uCoast, p.x) * smoothstep(uEnds.x - 3., uEnds.x + 2., p.y)
+    float line = uCoast + duneOffset(p.y);
+    float dx = max(p.x - line, 0.);
+    float beach = uBeach * step(line - .03, p.x) * smoothstep(uEnds.x - 3., uEnds.x + 2., p.y)
                   * (1. - smoothstep(uEnds.y - 2., uEnds.y + 3., p.y));
     float shallow = beach * exp(-dx * .042);
     float time = uTime * .021;
@@ -71,7 +81,12 @@ const fragmentShader = /* glsl */ `
     vec3 ripple = texture2D(uNoise, p.yx * vec2(.045,.063) + vec2(-time, time * 1.25)).rbg;
     float wave = .7 * swell.r + .3 * ripple.r;
     vec2 slope = (swell.gb - .5) * .53 + (ripple.gb - .5) * .39;
-    slope.x += .055 * sin(p.x * .93 + p.y * .14 + uTime * 1.5);
+    // A pixel looking along the sea can cover several metres. Remove
+    // short ripples before they alias into hard horizontal horizon stripes.
+    float footprint = length(fwidth(p));
+    float detail = 1. - smoothstep(.58, 4.5, footprint);
+    slope.x += detail * .055 * sin(p.x * .93 + p.y * .14 + uTime * 1.5);
+    slope *= .324 + .676 * detail;
     vec3 n = normalize(vec3(slope.x, 1., slope.y));
     float facing = clamp(dot(n, viewDir), 0., 1.);
     float fresnel = .035 + .68 * pow(1. - facing, 4.);
@@ -82,14 +97,30 @@ const fragmentShader = /* glsl */ `
     vec3 reflected = reflect(-viewDir, n);
     vec3 sky = mix(uSky, vec3(.06,.32,.62) * light, smoothstep(0.,.52,reflected.y));
     vec3 color = mix(base, sky, fresnel);
+    if (uSeaMix > 0. && vSeaUv.w > .01) {
+      vec2 uv = vSeaUv.xy / vSeaUv.w;
+      float edge = min(min(uv.x, uv.y), min(1. - uv.x, 1. - uv.y));
+      float mask = uSeaMix * smoothstep(.004, .066, edge);
+      vec2 ripples = slope.xy * vec2(.045,.139) + .0024 * (ripple.gb - .5);
+      vec3 mirror = texture2D(uSeaImage, uv + ripples).rgb;
+      vec3 ghost = texture2D(uSeaImage, uv + ripples * .47).rgb;
+      vec3 image = mix(mirror, ghost, .276);
+      float reflectedLight = clamp(dot(image, vec3(.217,.719,.064)), .0, 1.);
+      float strength = .114 + .529 * pow(1. - facing, 1.74) + .35 * uNight * reflectedLight;
+      // Boost narrow pin lights from the pier and retain the shallow turquoise band.
+      color = mix(color, image * vec3(.851,.966,1.034), mask * strength * (1. - .36 * shallow));
+      color += mask * uNight * max(image - .25, vec3(0.)) * .376;
+    }
     // Broken lines of surf roll towards the sand, including little pockets between crests.
     if (shallow > .05) {
-      float phase = dx * .86 + 1.65 * uTime + 3.5 * (swell.r - .5) + .46 * sin(p.y * .6);
+      float phase = dx * .863 + 1.514 * uTime + .148 * p.y + .52 * sin(p.y * .343)
+        + smoothstep(.0, 7., dx) * (duneOffset(p.y) * .69 + (swell.r - .5) * 3.6);
       float foam = smoothstep(.68,1.,sin(phase)) * exp(-dx * .097);
-      float swash = 1. - smoothstep(.1,1.55 + 1.45 * wave,dx);
-      float lace = smoothstep(.25,.57,ripple.r + .26 * sin(phase));
+      float swash = 1. - smoothstep(.051,1.13 + 1.413 * wave,dx);
+      float froth = texture2D(uNoise, p * .179 + vec2(time * .7, -.3 * time)).g;
+      float lace = smoothstep(.27,.712,.47 * ripple.r + .53 * froth + .265 * sin(phase));
       color = mix(color, vec3(.86,1.,.99) * (.16 + .84 * light),
-        clamp((foam * .82 + swash) * (.22 + .78 * lace) * beach,0.,1.));
+        clamp((foam * .76 * detail + .62 * swash) * (.209 + .791 * lace) * (.765 + .235 * froth) * beach,0.,1.));
     }
     float highlight = max(0., dot(n, normalize(viewDir + uSunDir)));
     color += uSunColor * (2.3 * pow(highlight, 245.) + .22 * pow(highlight, 38.));
@@ -106,6 +137,7 @@ const fragmentShader = /* glsl */ `
  */
 export class Water {
   readonly group = new Group();
+  readonly reflection: SeaMirror;
   private readonly ocean: ShaderMaterial;
   private readonly swamp: ShaderMaterial;
   private readonly materials: ShaderMaterial[];
@@ -132,9 +164,14 @@ export class Water {
     oceanMesh.rotation.x = -Math.PI / 2;
     oceanMesh.position.y = W.waterLevel;
     oceanMesh.name = 'ocean';
+    // This transparent sheet spans the whole world. Its centre may be behind
+    // the eye. Sort it before glass, ripples and foam even looking offshore.
+    this.group.renderOrder = -4;
+    oceanMesh.renderOrder = -4;
     oceanMesh.matrixAutoUpdate = false;
     oceanMesh.updateMatrix();
     this.group.add(oceanMesh);
+    this.reflection = new SeaMirror(oceanMesh, this.group);
 
     for (const pool of SWAMP_POOLS) {
       const mesh = new Mesh(new PlaneGeometry(pool.x1 - pool.x0, pool.z1 - pool.z0, 1, 1), this.swamp);
@@ -172,6 +209,9 @@ export class Water {
         UniformsLib.fog,
         {
           uTime: { value: 0 },
+          uSeaMix: { value: 0 },
+          uSeaImage: { value: null },
+          uSeaProjection: { value: new Matrix4() },
           uDeep: { value: deep },
           uShallow: { value: shallow },
           uSky: { value: new Color(0.6, 0.7, 0.9) },
@@ -189,6 +229,47 @@ export class Water {
       side: DoubleSide,
       fog: true,
     });
+  }
+
+  /** Match the leading edge of the breaker to the wet sand. The material
+   * retains diffuse and shadow lighting and the leading foam travels back
+   * with the water instead of leaving a permanent white line at the shore. */
+  coatSand(sand: MeshStandardMaterial): void {
+    const sea = this.ocean.uniforms;
+    sand.onBeforeCompile = shader => {
+      for (const key of ['uTime', 'uNoise', 'uCoast', 'uNight']) shader.uniforms[key] = sea[key];
+      shader.vertexShader = 'varying vec2 sandPoint;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        sandPoint = (modelMatrix * vec4(position, 1.)).xz;
+      `);
+      shader.fragmentShader = `
+        varying vec2 sandPoint;
+        uniform float uTime, uCoast, uNight;
+        uniform sampler2D uNoise;
+        ${waveProfile}
+      ` + shader.fragmentShader.replace('#include <color_fragment>', `
+        #include <color_fragment>
+        float tide = 0.;
+        if (sandPoint.x > uCoast - 7.) {
+          float dist = uCoast + duneOffset(sandPoint.y) - sandPoint.x;
+          vec3 grain = texture2D(uNoise, sandPoint.yx * .213 + vec2(.0, -.052) * uTime).rgb;
+          vec3 lace = texture2D(uNoise, sandPoint * .431 + vec2(.08, .019) * uTime).rgb;
+          float front = swashFront(sandPoint.y, uTime) + (grain.r - .5) * .72;
+          float edge = dist - max(.08,front);
+          tide = 1. - smoothstep(-.06,.146,edge + .121 * (grain.g - .5));
+          float shine = 1. - smoothstep(0.,2.98 + .53 * grain.r,dist);
+          float bubbles = smoothstep(.313,.69,.51 * grain.g + .39 * lace.b + .18 * grain.r);
+          float foam = max(1. - smoothstep(.07,.54,abs(edge + .165)),
+            .525 * (1. - smoothstep(.035,.53,dist)));
+          diffuseColor.rgb *= 1. - shine * .167;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.154,.427,.379), tide * shine * .736);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.926,1.,.967), tide * (.16 + .84 * bubbles) * (.26 + .74 * foam));
+        }
+      `).replace('#include <roughnessmap_fragment>', `
+        #include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, .328, tide);
+      `);
+    };
   }
 
   /** Water surface Y at (x, z), or null if on dry land. */
@@ -218,6 +299,7 @@ export class Water {
   }
 
   dispose(): void {
+    this.reflection.dispose();
     this.group.parent?.remove(this.group);
     this.group.traverse((o) => {
       const m = o as Mesh;

@@ -228,6 +228,10 @@ export class ShopSystem implements GameSystem, IShopsPeer {
   private onEntered(id: string): void {
     const rt = this.stores.get(id);
     if (!rt) return;
+    if (rt.isClosed(this.game.time.day)) {
+      this.game.ui?.notify('店铺暂停营业，明天再来吧');
+      return;
+    }
     this.current = rt;
     const name = rt.def.name;
     rt.staff(this.game, this.origin, this.rng, {

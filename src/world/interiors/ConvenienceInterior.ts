@@ -1,7 +1,7 @@
 import { Group } from 'three';
 import type { StoreDef } from '../../data/shops';
 import type { InteriorDefinition } from './Interiors';
-import { StoreKit, counter, entrance, shelfRun, storeOffset, type StoreLayout } from './StoreKit';
+import { StoreKit, counter, entrance, storeOffset, type StoreLayout } from './StoreKit';
 
 export interface StoreInterior {
   definition: InteriorDefinition;
@@ -51,27 +51,22 @@ export function createConvenienceInterior(store: StoreDef, slot: number): StoreI
           accent: gas ? 0xe0342b : 0x2fb1a6,
         });
 
-        const goods = gas ? [0xf2c14e, 0xe0342b, 0x3e7cf3, 0xffffff] : [0xf25c54, 0x4cc9f0, 0xf9c74f, 0x90be6d, 0xffffff];
+        const a = kit.art;
         layout.register = counter(kit, root, -1, -2.6, 4, 0, gas ? 0x5c3c2a : 0x2a4a5e);
-        shelfRun(kit, root, -2.2, 1.2, 4.2, Math.PI / 2, goods);
-        shelfRun(kit, root, 1.6, 1.2, 4.2, Math.PI / 2, goods);
-
-        // Fridge wall: glowing glass doors on the east wall.
-        for (let i = 0; i < 4; i++) {
-          const z = -3 + i * 1.6;
-          kit.box(root, 0.7, 2.1, 1.4, kit.std(0xe8ecef, 0.4, 0.4), 5.55, 0, z, { collide: true });
-          kit.box(root, 0.05, 1.7, 1.1, kit.glow(gas ? 0xffa74a : 0x9be7ff, 0.6), 5.17, 0.25, z, { shadow: false });
-        }
-        // Hot-dog roller / snack stand next to the register.
-        kit.box(root, 0.9, 0.35, 0.5, kit.std(0x444a52, 0.4, 0.6), 2.4, 1.05, -2.6, { shadow: false });
-        kit.box(root, 1.2, 1.05, 0.6, kit.std(0x2a2a30, 0.6), 2.4, 0, -2.6, {
-          collide: true,
-        });
-        kit.box(root, 0.8, 0.12, 0.3, kit.glow(gas ? 0xf2c14e : 0xff7a3d, 0.9), 2.4, 1.42, -2.6, { shadow: false });
-        // Lotto / ATM box by the door.
-        kit.box(root, 0.6, 1.6, 0.5, kit.std(0x22232b, 0.5, 0.3), -4.8, 0, 3.4, { collide: true });
-        kit.box(root, 0.4, 0.5, 0.05, kit.glow(0x63f5b2, 0.8), -4.8, 0.9, 3.66, { shadow: false });
-
+        for (const x of [-2.32, 1.731]) for (const z of [.186, 2.25]) a.prop('MarketRack', x, z, Math.PI / 2);
+        for (const z of [-3.246, -1.743, -.242, 1.259]) a.prop('Cooler', 5.573, z, -Math.PI / 2, 0, 1);
+        a.prop('Patisserie', 2.527, -2.643);
+        a.prop('CashPoint', -5.363, .584, Math.PI / 2);
+        a.prop('Arcade', -4.684, 3.592, Math.PI);
+        a.prop('RoundClock', -5.812, -2.735, Math.PI / 2, 1.925);
+        a.prop(gas ? 'TyreStack' : 'FlowerStand', 4.608, 3.22, Math.PI, 0, .81);
+        a.prop('PalmPot', -4.976, -3.307, 0, 0, .82);
+        a.print(2.665, 2.21, -4.342, 2.14, gas ? 2 : slot % 4);
+        a.label(-5.792, 2.215, .584, 1.296, '自助银行', Math.PI / 2);
+        kit.facilities.push(
+          { x: -4.133, z: .65, action: 'bank', label: '使用自助银行' },
+          { x: -4.645, z: 2.237, action: 'arcade', label: '挑战打砖块' },
+        );
         kit.sign(
           root,
           gas ? 'XERO' : '24/7',
@@ -88,6 +83,7 @@ export function createConvenienceInterior(store: StoreDef, slot: number): StoreI
 
         return {
           root,
+          map: kit.floorMap(ROOM, layout),
           dispose() {
             root.removeFromParent();
             kit.dispose();

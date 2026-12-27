@@ -1,4 +1,5 @@
 import { BufferAttribute, Color, Group, Mesh, PlaneGeometry } from 'three';
+import { coastX, DRY_EDGE, intertidalTriangles } from './Shore';
 import { Config } from '../../core/Config';
 import type { Rect } from '../../data/districts';
 import type { CityMaterials } from '../../gfx/Materials';
@@ -8,7 +9,7 @@ import type { Districts } from '../Districts';
 import type { StaticEntities } from './StaticEntities';
 
 const W = Config.world;
-/** Only the island's rendered concrete stops here. Its collider reaches the water. */
+/** Concrete stops at the promenade. The last metres of sand use a sloping collider. */
 export const BEACH_X = 878;
 
 export interface GroundOptions {
@@ -27,7 +28,9 @@ export const LAND_RECTS: { rect: Rect; kind: 'mainland' | 'island' | 'swamp' }[]
 export function isOnLand(x: number, z: number): boolean {
   for (const l of LAND_RECTS) {
     const r = l.rect;
-    if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return true;
+    if (x < r.x0 || z < r.z0 || z > r.z1) continue;
+    if (l.kind === 'island' && x > DRY_EDGE) return x <= coastX(z);
+    if (x <= r.x1) return true;
   }
   return false;
 }
@@ -55,7 +58,8 @@ export function buildGround(opts: GroundOptions): { meshes: Mesh[] } {
     geom.rotateX(-Math.PI / 2);
     const pos = geom.getAttribute('position');
     const colors = new Float32Array(pos.count * 3);
-    const cx = (r.x0 + r.x1) / 2;
+    const east = land.kind === 'island' ? DRY_EDGE : r.x1;
+    const cx = (r.x0 + east) / 2;
     const cz = (r.z0 + r.z1) / 2;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i) + renderCenter;
@@ -85,10 +89,15 @@ export function buildGround(opts: GroundOptions): { meshes: Mesh[] } {
 
     physics.addStaticCuboid(
       { x: cx, y: -1, z: cz },
-      { x: w / 2, y: 1, z: d / 2 },
+      { x: (east - r.x0) / 2, y: 1, z: d / 2 },
       { entity: land.kind === 'swamp' ? entities.dirt : entities.ground, groups: Groups.STATIC },
     );
   }
+
+  const { positions, triangles } = intertidalTriangles();
+  physics.addStaticTrimesh(positions, triangles, {
+    entity: entities.ground, groups: Groups.STATIC, fixInternalEdges: true,
+  });
 
   // Seabed keeps anything that falls into water from falling forever.
   const half = W.size * 1.2;

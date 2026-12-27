@@ -86,20 +86,9 @@ export class UiSystem implements GameSystem, IUiPeer {
       notify: (text, kind) => this.notify(text, kind),
     });
     this.title = new TitleScreen(game, {
-      newGame: () => {
-        // Systems have no reset; after a session has started, a fresh world needs a reload.
-        if (this.sessionStarted) {
-          game.save.clear();
-          sessionStorage.setItem(FRESH_START_KEY, '1');
-          location.reload();
-          return;
-        }
-        this.leaveTitle('ui:newGame');
-      },
-      continueGame: () => {
-        game.save.load();
-        this.leaveTitle('ui:continue');
-      },
+      newGame: () => this.play('story'),
+      continueGame: () => this.play('resume'),
+      roam: () => this.play('roam'),
       onlineMode: () => {
         this.leaveTitle('ui:online');
         const mp = game.systems.get('multiplayer') as unknown as { openLobby?: () => void } | undefined;
@@ -110,7 +99,7 @@ export class UiSystem implements GameSystem, IUiPeer {
     this.root.append(this.notifications.el, this.hud.el, bottom, this.dialogueBox.el, this.cards.el);
 
     if (game.systems.has('world')) {
-      const layer = new MapLayer(game.world.roadGraph, game.world.landmarks.list);
+      const layer = new MapLayer(game.world.roadGraph, game.world.landmarks.list, game.world.city.buildings);
       this.minimap = new Minimap(game, layer);
       this.fullMap = new FullMap(game, layer);
       this.fullMap.onClose = () => {
@@ -139,11 +128,12 @@ export class UiSystem implements GameSystem, IUiPeer {
     );
     document.addEventListener('pointerlockchange', this.onPointerLockChange);
 
-    if (sessionStorage.getItem(FRESH_START_KEY)) {
+    const fresh = sessionStorage.getItem(FRESH_START_KEY);
+    if (fresh) {
       sessionStorage.removeItem(FRESH_START_KEY);
-      this.sessionStarted = true;
-      game.events.emit('ui:newGame', {});
-      this.lockPointer();
+      // Loading a slot must wait until every system has registered its save hooks.
+      this.offs.push(game.events.on('game:ready', () =>
+        this.play(fresh === 'roam' || fresh === 'resume' ? fresh : 'story')));
     } else if (!NO_TITLE_PARAMS.some((p) => game.params.has(p))) {
       this.showTitle();
     } else {
@@ -240,6 +230,38 @@ export class UiSystem implements GameSystem, IUiPeer {
     this.game.input.pushBlocker('title');
     this.releasePointer();
     this.title.show();
+  }
+
+  private play(mode: 'story' | 'resume' | 'roam'): void {
+    const { game } = this;
+    // Start with a clean world when returning from a live session. Do not
+    // carry the other slot's mission, vehicles, apartment or inventory over.
+    if (this.sessionStarted) {
+      sessionStorage.setItem(FRESH_START_KEY, mode);
+      location.reload();
+      return;
+    }
+    const roam = mode === 'roam';
+    game.save.activeSlot = roam ? 'roam' : 'main';
+    const load = mode === 'resume' || (roam && game.save.hasSave());
+    if (load && !game.save.load()) {
+      this.showTitle();
+      this.notify('无法读取现有存档，文件已保留', 'warning');
+      return;
+    }
+    if (roam && !load) {
+      game.time.setHour(16.4);
+      if (game.systems.has('player')) game.player.teleport({ x: 902, y: .12, z: 32 }, 2.12, false);
+    }
+    this.leaveTitle(mode === 'story' ? 'ui:newGame' : 'ui:continue');
+    if (roam) {
+      if (game.systems.has('camera') && game.systems.has('player')) {
+        game.camera.setOrbit(game.player.heading + Math.PI, .12);
+        game.camera.snap();
+      }
+      this.notify(load ? '已回到自由漫游　·　M 搜索地点' : '自由漫游　·　单独存档　·　按 P 保存', 'info');
+      if (!load) this.notify('M 找地点　E 互动　I 乘电梯　J 漫游手册', 'info');
+    }
   }
 
   private leaveTitle(event: 'ui:newGame' | 'ui:continue' | 'ui:online'): void {

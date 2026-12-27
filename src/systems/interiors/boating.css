@@ -1,0 +1,52 @@
+#boat-trip {
+  position: fixed;
+  inset: 0;
+  z-index: 36;
+  text-align: center;
+  pointer-events: none;
+  font: 600 clamp(11px, 1.06vw, 17px)/1.5 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  color: #fff4de;
+}
+#boat-trip > div {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  margin: 0;
+  max-width: 90vw;
+  border-radius: .6em;
+  background: linear-gradient(100deg, #133448f5, #064f56ef);
+  box-shadow: 0 .2em .95em #10263240;
+}
+#boat-trip > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 1.21em;
+  top: 3vh;
+  padding: .52em 1.15em;
+  border-top: .19em solid #ffb464;
+  white-space: pre;
+}
+#boat-trip b {
+  width: 1.6em;
+  height: 1.6em;
+  line-height: 1.5;
+  border-radius: 50%;
+  border: 1px solid #5ba4a8;
+  color: #ffe28f;
+  font-size: 1.42em;
+}
+#boat-trip span { font-size: 1.11em; }
+#boat-trip small { font-size: 1em; color: #8ff5db; }
+#boat-trip strong {
+  padding-left: 1em;
+  border-left: 1px solid #93bebd70;
+  font-size: 1.25em;
+  color: #ffdfad;
+}
+#boat-trip > div:last-child { bottom: 2.59vh; padding: .6em 1.14em; white-space: pre-wrap; }
+@media (max-width: 840px) {
+  #boat-trip > div:first-child { gap: .68em; top: 12vh; }
+  #boat-trip > div:last-child { max-width: 53vw; }
+}

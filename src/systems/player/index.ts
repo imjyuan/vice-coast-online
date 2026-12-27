@@ -1,4 +1,5 @@
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, RingGeometry, Vector3 } from 'three';
+import { lightLevel } from '../../world/city/BeaconSite';
 import { Config } from '../../core/Config';
 import type { CameraTarget, DamageInfo, Entity, IEnterable, V3 } from '../../core/entities';
 import type { Game } from '../../core/Game';
@@ -9,7 +10,7 @@ const P = Config.player;
 const MEDKIT_PRICE = 150;
 const MEDKIT_HEAL = 60;
 const MAX_MEDKITS = 5;
-const HOSPITAL_INTERACT_RADIUS = 6.5;
+const HOSPITAL_INTERACT_RADIUS = 2.25;
 
 /**
  * Drives the Player entity from input, handles death/respawn, and publishes
@@ -24,6 +25,7 @@ export class PlayerSystem implements GameSystem {
   private hospitalPos: V3 | null = null;
   private hospitalMarker: Group | null = null;
   private showingHospitalPrompt = false;
+  private readonly pharmacyPrompt = { key: 'E', text: '' };
   private prevKeyE = false;
   private prevKeyH = false;
   private markerTime = 0;
@@ -171,6 +173,7 @@ export class PlayerSystem implements GameSystem {
       const ground = this.game.physics.groundHeightAt(position.x, position.z);
       if (ground !== null) y = ground + 0.05;
     }
+    this.needsGroundSnap = false;
     this.entity.teleport({ x: position.x, y, z: position.z }, heading);
     if (this.game.systems.has('camera')) this.game.camera.snap();
   }
@@ -313,17 +316,15 @@ export class PlayerSystem implements GameSystem {
 
   private setHospitalPrompt(text: string): void {
     const prompts = this.game.state.prompts;
-    const existing = prompts.find((p) => p.key === 'E' && p.text.includes('医院'));
-    if (existing) existing.text = text;
-    else prompts.push({ key: 'E', text });
+    this.pharmacyPrompt.text = text;
+    if (!prompts.includes(this.pharmacyPrompt)) prompts.push(this.pharmacyPrompt);
     this.showingHospitalPrompt = true;
   }
 
   private clearHospitalPrompt(): void {
     const prompts = this.game.state.prompts;
-    for (let i = prompts.length - 1; i >= 0; i--) {
-      if (prompts[i].key === 'E' && prompts[i].text.includes('医院')) prompts.splice(i, 1);
-    }
+    const i = prompts.indexOf(this.pharmacyPrompt);
+    if (i >= 0) prompts.splice(i, 1);
     this.showingHospitalPrompt = false;
   }
 
@@ -352,12 +353,14 @@ export class PlayerSystem implements GameSystem {
   }
 
   serialize(): unknown {
-    const p = this.entity.position;
+    const shore = this.game.interiors?.life.boating.returnPoint;
+    const street = this.game.interiors?.framework.streetExit() ?? shore;
+    const p = street ?? this.entity.position;
     return {
       x: p.x,
       y: p.y,
       z: p.z,
-      heading: this.entity.heading,
+      heading: street?.heading ?? this.entity.heading,
       health: this.entity.health,
       armor: this.entity.armor,
       medkits: this.entity.medkits,
@@ -367,7 +370,11 @@ export class PlayerSystem implements GameSystem {
   deserialize(data: unknown): void {
     const d = data as { x: number; y: number; z: number; heading: number; health: number; armor: number; medkits?: number };
     if (!d || typeof d.x !== 'number') return;
-    this.teleport({ x: d.x, y: d.y, z: d.z }, d.heading);
+    this.game.interiors?.forceExit();
+    const landing = lightLevel(d);
+    if (landing !== null) this.teleport({ x:d.x, y:landing+.11, z:d.z }, d.heading, false);
+    else if (d.y > 500) this.teleport(P.spawn, P.spawn.heading);
+    else this.teleport({ x: d.x, y: d.y, z: d.z }, d.heading, !(d.y >= 0 && d.y < 3));
     // A save written mid-death would otherwise resume with 0 hp but `isAlive` true.
     if (typeof d.health === 'number' && Number.isFinite(d.health)) this.entity.health = Math.max(1, d.health);
     if (typeof d.armor === 'number' && Number.isFinite(d.armor)) this.entity.armor = Math.max(0, d.armor);

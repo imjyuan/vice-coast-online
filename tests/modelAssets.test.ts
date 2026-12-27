@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { Box3, BoxGeometry, Group, Mesh, MeshStandardMaterial, SkinnedMesh, Vector3 } from 'three';
+import { MeshoptDecoder } from 'meshoptimizer';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prepareCarModel } from '../src/gfx/CarModel';
+import { detailLevel, loadDetailLevels } from '../src/gfx/DetailLevels';
 import { CAST_MOTIONS } from '../src/gfx/CastActor';
 import { CAST_PATHS, MOTION_BANKS, motionBank, type CastKey } from '../src/gfx/ModelAssets';
 
@@ -24,7 +26,7 @@ afterEach(() => {
 
 async function parseModel(url: string) {
   const bytes = readFileSync('public/' + url);
-  const gltf = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(Uint8Array.from(bytes).buffer, '');
   const textures = gltf.parser.json.textures ?? [];
   for (let i = 0; i < textures.length; i++) expect(await gltf.parser.getDependency('texture', i)).toBeTruthy();
   return gltf;
@@ -44,9 +46,25 @@ describe('Blender cast', () => {
       expect(targets.has('Hips')).toBe(true);
       const model = key === source ? bank : await parseModel(CAST_PATHS[key]);
       if (key !== source) expect(model.animations).toHaveLength(0);
+      await loadDetailLevels(model);
       const mesh = model.scene.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh;
       expect(mesh, key).toBeInstanceOf(SkinnedMesh);
       expect(mesh.geometry.getAttribute('skinWeight').count).toBe(mesh.geometry.getAttribute('position').count);
+      const high = mesh.geometry;
+      const mid = detailLevel(high, 1), low = detailLevel(high, 2);
+      if (key === 'mira') {
+        expect(mid).toBe(high);
+        expect(low).toBe(high);
+      } else {
+        for (const [parent, child] of [[high, mid], [mid, low]]) {
+          expect(child.index?.count, key).toBeGreaterThan(0);
+          expect(child.index?.count, key).toBeLessThan(parent.index!.count);
+          expect(child.index!.array.every(i => i < high.getAttribute('position').count)).toBe(true);
+          for (const name of ['position', 'skinWeight', 'skinIndex', 'normal', 'color']) {
+            expect(child.getAttribute(name), name).toBe(high.getAttribute(name));
+          }
+        }
+      }
       for (const name of targets) expect(model.scene.getObjectByName(name), key + '/' + name).toBeDefined();
       expect(model.scene.getObjectByName('RightHand')).toBeDefined();
       model.scene.updateMatrixWorld(true);
@@ -76,12 +94,17 @@ describe('vehicle batching', () => {
 });
 
 describe('model startup', () => {
-  it('loads only the new cast and retries a failed motion library request', async () => {
+  it('loads only the new cast and retries interrupted character and motion requests with bounded parallelism', async () => {
     vi.stubGlobal('window', {});
     const fixture = await new GLTFLoader().parseAsync('{"asset":{"version":"2.0"},"scenes":[{}]}', '');
     const attempts = new Map<string, number>();
+    let active = 0, peak = 0;
+    const interrupted = [...MOTION_BANKS, 'luz'] as const;
     const load = vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockImplementation(async (url) => {
-      if (MOTION_BANKS.some((k) => CAST_PATHS[k] === url)) {
+      peak = Math.max(peak, ++active);
+      await Promise.resolve();
+      active--;
+      if (interrupted.some((k) => CAST_PATHS[k] === url)) {
         const count = (attempts.get(url) ?? 0) + 1;
         attempts.set(url, count);
         if (count === 1) throw new Error('transient error');
@@ -95,11 +118,12 @@ describe('model startup', () => {
     let total = 0;
     await preloadModels((done, all) => { progress.push(done); total = all; });
     expect(progress).toEqual(Array.from({ length: total + 1 }, (_, i) => i));
-    expect(load).toHaveBeenCalledTimes(total + MOTION_BANKS.length);
+    expect(load).toHaveBeenCalledTimes(total + interrupted.length);
+    expect(peak).toBe(5);
     const requests = load.mock.calls.map(([url]) => url);
     expect(requests).toEqual(expect.arrayContaining(Object.values(CAST_PATHS)));
     expect(requests.some((url) => /\/models\/(player|npc_)/.test(url))).toBe(false);
-    for (const key of MOTION_BANKS) {
+    for (const key of interrupted) {
       expect(getLoadedModel(key)).toBeTruthy();
       expect(attempts.get(CAST_PATHS[key])).toBe(2);
     }

@@ -1,12 +1,32 @@
-import { Color, CylinderGeometry, Group, InstancedMesh, Matrix4, MeshBasicMaterial, Object3D, Vector3 } from 'three';
+import { Group, Object3D, Vector3 } from 'three';
 import { Config } from '../../core/Config';
 import type { V3 } from '../../core/entities';
 import type { Game } from '../../core/Game';
-import type { BlipKind } from '../../core/GameState';
-import type { LandmarkDef } from '../../data/landmarks';
+import { along, type Place } from '../Places';
 import type { Physics } from '../../physics/Physics';
 
+/** Measured in local metres around (ox, oz), including the same obstacles used by Rapier. */
+export interface Facility {
+  x: number;
+  z: number;
+  action: 'wardrobe' | 'seat' | 'bank' | 'coffee' | 'arcade' | 'inspect' | 'read' | 'dispatch' | 'tea';
+  label: string;
+  seat?: { x: number; z: number; heading: number };
+}
+
+export interface FloorMap {
+  ox: number;
+  oz: number;
+  width: number;
+  depth: number;
+  cx?: number;
+  obstacles: readonly { x: number; z: number; w: number; d: number }[];
+  facilities?: readonly Facility[];
+  points: readonly { x: number; z: number; action?: string }[];
+}
+
 export interface InteriorHandle {
+  map?: FloorMap;
   root: Object3D;
   dispose(): void;
   /** Called every frame while the interior is active. */
@@ -17,6 +37,7 @@ export interface InteriorHandle {
 }
 
 export interface InteriorBuildContext {
+  readonly place?: Place;
   /** Group already positioned at the interior origin; add meshes here in local coordinates. */
   root: Group;
   physics: Physics;
@@ -28,8 +49,11 @@ export interface InteriorBuildContext {
 }
 
 export interface InteriorDefinition {
+  /** Optional street address for a room reached via its building's lift. */
+  streetId?: string;
   id: string;
   build(ctx: InteriorBuildContext): InteriorHandle;
+  transient?: boolean;
   /** Local position where the player appears on entering. */
   spawnPoint: V3;
   /** Rig heading on entering (0 faces +Z). */
@@ -41,23 +65,7 @@ export interface InteriorDefinition {
   exitHeading?: number;
 }
 
-const MARKER_COLORS: Partial<Record<BlipKind, number>> = {
-  casino: 0xffd23f,
-  gunstore: 0xff8a1f,
-  store: 0x35e6ff,
-  gas: 0x35e6ff,
-  food: 0xffb347,
-  safehouse: 0x4ee06a,
-  bank: 0xa35bff,
-  jewelry: 0xff4fa3,
-  club: 0xff4fa3,
-};
-
-/**
- * Interiors framework: registration, door markers generated from landmarks, fade
- * transitions, enter/exit with `interior:entered` / `interior:exited` events.
- * Interior scenes are built lazily at `Config.interiors.origin`, far above the city.
- */
+/** Active rooms own their physics state. Only legacy shops occupy dedicated slots. */
 export class Interiors {
   readonly origin = new Vector3(Config.interiors.origin.x, Config.interiors.origin.y, Config.interiors.origin.z);
   private readonly definitions = new Map<string, InteriorDefinition>();
@@ -65,43 +73,12 @@ export class Interiors {
   private readonly roots = new Map<string, Group>();
   current: string | null = null;
   transitioning = false;
-  private markers: InstancedMesh | null = null;
-  private readonly markerLandmarks: LandmarkDef[] = [];
+  private revision = 0;
   private readonly fadeEl: HTMLElement | null;
   private readonly tmp = new Vector3();
 
   constructor(private readonly game: Game) {
     this.fadeEl = document.getElementById('fade');
-  }
-
-  /** Builds door markers for every landmark that has an interior id. */
-  buildDoorMarkers(landmarks: readonly LandmarkDef[]): void {
-    const withDoors = landmarks.filter((l) => l.interiorId !== null);
-    this.markerLandmarks.length = 0;
-    this.markerLandmarks.push(...withDoors);
-    if (this.markers) {
-      this.game.worldRoot.remove(this.markers);
-      this.markers.dispose();
-    }
-    const geom = new CylinderGeometry(Config.interiors.doorRadius, Config.interiors.doorRadius, 0.06, 24, 1, true);
-    const mat = new MeshBasicMaterial({ vertexColors: false, color: 0xffffff, transparent: true, opacity: 0.85 });
-    const mesh = new InstancedMesh(geom, mat, Math.max(1, withDoors.length));
-    const m = new Matrix4();
-    const color = new Color();
-    withDoors.forEach((l, i) => {
-      const y = this.game.physics.groundHeightAt(l.door.x, l.door.z) ?? 0;
-      m.makeTranslation(l.door.x, y + 0.5, l.door.z);
-      mesh.setMatrixAt(i, m);
-      color.set(MARKER_COLORS[l.kind] ?? 0xffffff);
-      mesh.setColorAt(i, color);
-    });
-    mesh.count = withDoors.length;
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    mesh.name = 'doorMarkers';
-    mesh.frustumCulled = false;
-    this.markers = mesh;
-    this.game.worldRoot.add(mesh);
   }
 
   register(def: InteriorDefinition): void {
@@ -113,18 +90,28 @@ export class Interiors {
   }
 
   get registeredIds(): string[] {
-    return [...this.definitions.keys()];
+    return [...this.definitions.values()].filter(d => !d.streetId).map(d => d.id);
   }
 
-  landmarkFor(interiorId: string): LandmarkDef | undefined {
-    return this.markerLandmarks.find((l) => l.interiorId === interiorId);
+  get upperIds(): string[] {
+    return [...this.definitions.values()].filter(d => d.streetId).map(d => d.id);
+  }
+
+  get floorMap(): FloorMap | undefined {
+    return this.current ? this.handles.get(this.current)?.map : undefined;
+  }
+
+  landmarkFor(interiorId: string): Place | undefined {
+    const address = this.definitions.get(interiorId)?.streetId ?? interiorId;
+    return this.game.world.city.places.find((l) => l.interiorId === address);
   }
 
   /** Nearest door marker within `radius` of a world position. */
-  doorNear(pos: V3, radius: number): LandmarkDef | null {
-    let best: LandmarkDef | null = null;
+  doorNear(pos: V3, radius: number): Place | null {
+    let best: Place | null = null;
     let bestD = radius * radius;
-    for (const l of this.markerLandmarks) {
+    for (const l of this.game.world.city.places) {
+      if (!l.interiorId || Math.abs(l.door.y - pos.y) > 1.8) continue;
       const dx = l.door.x - pos.x;
       const dz = l.door.z - pos.z;
       const d = dx * dx + dz * dz;
@@ -145,92 +132,150 @@ export class Interiors {
     root.visible = false;
     this.game.interiorRoot.add(root);
     const ctx: InteriorBuildContext = {
-      root,
+      root, place: this.landmarkFor(def.id),
       physics: this.game.physics,
       game: this.game,
       origin: this.origin,
       toWorld: (local) => new Vector3(local.x, local.y, local.z).add(this.origin),
     };
-    handle = def.build(ctx);
+    try {
+      handle = def.build(ctx);
+    } catch (error) {
+      root.removeFromParent();
+      throw error;
+    }
     this.handles.set(def.id, handle);
     this.roots.set(def.id, root);
     return handle;
   }
 
+  /** Save and network positions must resolve to a safe street-level doorway. */
+  streetExit(id = this.current): (V3 & { heading: number }) | null {
+    if (!id) return null;
+    const def = this.definitions.get(id);
+    const door = this.landmarkFor(id);
+    if (!def?.exitPoint && !door) return null;
+    const heading = def?.exitHeading ?? door!.doorHeading;
+    const p = def?.exitPoint;
+    const step = p
+      ? { x: p.x + Math.sin(heading), y: p.y, z: p.z + Math.cos(heading) }
+      : along(door!, 0, .86);
+    return { ...step, y: step.y + .12, heading };
+  }
+
   async enter(id: string): Promise<boolean> {
     const def = this.definitions.get(id);
     if (!def || this.transitioning || this.current === id) return false;
-    this.transitioning = true;
-    await this.fade(true);
-    if (this.current) this.deactivate(this.current);
-    const handle = this.getHandle(def);
-    const root = this.roots.get(id) as Group;
-    root.visible = true;
-    this.game.worldRoot.visible = false;
-    this.current = id;
-    this.game.state.interior = id;
-    if (this.game.systems.has('player')) {
-      this.tmp.set(def.spawnPoint.x, def.spawnPoint.y, def.spawnPoint.z).add(this.origin);
-      this.game.player.teleport(this.tmp, def.spawnHeading ?? 0, false);
-      if (this.game.systems.has('camera')) {
-        this.game.camera.setOrbit((def.spawnHeading ?? 0) + Math.PI, 0.15);
-        this.game.camera.snap();
-      }
-    }
-    handle.onEnter?.();
-    // `interior.enter/exit` cues are played by the audio system from these events.
-    this.game.events.emit('interior:entered', { id });
-    await this.fade(false);
-    this.transitioning = false;
-    return true;
+    if (this.game.systems.has('player') && (this.game.player.isMounted || !this.game.player.isAlive)) return false;
+    return this.transition(() => {
+      if (this.current) this.deactivate(this.current);
+      const handle = this.getHandle(def);
+      this.roots.get(id)!.visible = true;
+      this.game.worldRoot.visible = false;
+      this.current = this.game.state.interior = id;
+      const p = def.spawnPoint;
+      this.move(this.tmp.set(p.x, p.y, p.z).add(this.origin), def.spawnHeading ?? 0);
+      handle.onEnter?.();
+      this.game.events.emit('interior:entered', { id });
+    });
   }
 
-  async exit(): Promise<boolean> {
+  private streetLanding(door: V3 & { heading: number }): V3 | null {
+    // Keep the saved/navigation anchor stable. Check passing traffic only at the end of the fade.
+    const { physics } = this.game;
+    const s = Math.sin(door.heading), c = Math.cos(door.heading);
+    const expected = door.y - .12;
+    for (const forward of [0, -.72, .65, 1.22]) {
+      for (const side of [0, -.82, .82, -1.25, 1.25, -1.78, 1.78, -2.05, 2.05]) {
+        if (Math.hypot(.86 + forward, side) > 2.26) continue;
+        const x = door.x + s * forward + c * side;
+        const z = door.z + c * forward - s * side;
+        // Cast from knee height to ignore awnings and balconies above storefronts.
+        const floor = physics.groundHeightAt(x, z, expected + .32, .75);
+        if (floor === null || Math.abs(floor - expected) > .32) continue;
+        const feet = { x, y: Math.max(door.y, floor + .09), z };
+        if (physics.canStandAt(feet)) return feet;
+      }
+    }
+    return null;
+  }
+
+  async exit(destination?: V3 & { heading: number }): Promise<boolean> {
     const id = this.current;
-    if (!id || this.transitioning) return false;
-    const def = this.definitions.get(id);
-    if (!def) return false;
-    this.transitioning = true;
-    await this.fade(true);
-    this.deactivate(id);
-    this.game.worldRoot.visible = true;
-    this.current = null;
-    this.game.state.interior = null;
-    const landmark = this.landmarkFor(id);
-    const exitPoint = def.exitPoint ?? landmark?.door ?? { x: 0, y: 0, z: 0 };
-    const heading = def.exitHeading ?? landmark?.doorHeading ?? 0;
-    if (this.game.systems.has('player')) {
-      // Step one meter out of the doorway so the marker does not immediately re-trigger.
-      this.tmp.set(exitPoint.x + Math.sin(heading) * 1.2, exitPoint.y, exitPoint.z + Math.cos(heading) * 1.2);
-      this.game.player.teleport(this.tmp, heading, true);
-      if (this.game.systems.has('camera')) {
-        this.game.camera.setOrbit(heading + Math.PI, 0.18);
-        this.game.camera.snap();
+    const door = destination ?? this.streetExit();
+    if (!id || !door || this.transitioning) return false;
+    return this.transition(() => {
+      const target = destination ?? this.streetLanding(door);
+      if (!target) {
+        this.game.events.emit('notification', { text: '门口有人或车辆挡住了，请稍后再试', kind: 'info' });
+        return false;
       }
-    }
-    this.game.events.emit('interior:exited', { id });
-    await this.fade(false);
-    this.transitioning = false;
-    return true;
+      this.deactivate(id);
+      this.game.worldRoot.visible = true;
+      this.current = this.game.state.interior = null;
+      this.move(target, door.heading);
+      this.game.events.emit('interior:exited', { id });
+      return true;
+    });
   }
 
-  /** Synchronously exits the active interior without fading (used when respawning after dying indoors). */
+  private move(p: V3, heading: number): void {
+    if (!this.game.systems.has('player')) return;
+    this.game.player.teleport(p, heading, false);
+    if (this.game.systems.has('camera')) {
+      this.game.camera.setOrbit(heading + Math.PI, .14);
+      this.game.camera.snap();
+    }
+  }
+
+  private async transition(change: () => void | boolean): Promise<boolean> {
+    const rev = ++this.revision;
+    this.transitioning = true;
+    try {
+      await this.fade(true);
+      if (rev !== this.revision) return false;
+      const changed = change() !== false;
+      await this.fade(false);
+      return changed && rev === this.revision;
+    } catch (error) {
+      console.error('Room transition failed', error);
+      const door = this.streetExit();
+      this.forceExit();
+      if (door) this.move(door, door.heading);
+      this.game.events.emit('notification', { text: '房间加载失败，已返回街道', kind: 'info' });
+      return false;
+    } finally {
+      if (rev === this.revision) {
+        this.fadeEl?.classList.remove('visible');
+        this.transitioning = false;
+      }
+    }
+  }
+
+  /** Cancel even a pending fade so a delayed callback cannot undo a respawn. */
   forceExit(): void {
+    this.revision++;
+    this.transitioning = false;
+    this.fadeEl?.classList.remove('visible');
     const id = this.current;
     if (!id) return;
     this.deactivate(id);
     this.game.worldRoot.visible = true;
-    this.current = null;
-    this.game.state.interior = null;
-    this.transitioning = false;
-    this.fadeEl?.classList.remove('visible');
+    this.current = this.game.state.interior = null;
     this.game.events.emit('interior:exited', { id });
   }
 
   private deactivate(id: string): void {
     const root = this.roots.get(id);
     if (root) root.visible = false;
-    this.handles.get(id)?.onExit?.();
+    const handle = this.handles.get(id);
+    handle?.onExit?.();
+    if (this.definitions.get(id)?.transient) {
+      handle?.dispose();
+      root?.removeFromParent();
+      this.handles.delete(id);
+      this.roots.delete(id);
+    }
   }
 
   update(dt: number): void {
@@ -256,9 +301,8 @@ export class Interiors {
   dispose(): void {
     for (const h of this.handles.values()) h.dispose();
     this.handles.clear();
-    if (this.markers) {
-      this.game.worldRoot.remove(this.markers);
-      this.markers.dispose();
-    }
+    for (const root of this.roots.values()) root.removeFromParent();
+    this.roots.clear();
+    this.revision++;
   }
 }

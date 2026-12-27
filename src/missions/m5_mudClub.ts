@@ -32,9 +32,9 @@ export const m5: MissionDef = {
     const escape = roadPointNear(ctx.game, ESCAPE_AREA).pos;
     return [
       cutscene(sceneTalk('m5_start', dialogue('m5_start'))),
-      goto(pkg, 2.5, 'Pick up the ~y~package~y~ Downtown'),
-      action((c) => c.game.ui?.notify('Package collected', 'info')),
-      goto(club, 8, 'Deliver the package to the ~y~Gator Pit~y~ in Grassrivers', { blip: 'club' }),
+      goto(pkg, 2.5, '去市中心取 ~y~包裹~y~'),
+      action((c) => c.game.ui?.notify('已取走包裹', 'info')),
+      goto(club, 8, '将包裹送至 ~y~海岸沙滩俱乐部~y~', { blip: 'club' }),
       cutscene({
         id: 'm5_ambush',
         letterbox: false,
@@ -44,8 +44,8 @@ export const m5: MissionDef = {
           { run: () => spawnAmbush(ctx, club, gang, (v) => (truck = v)) },
         ],
       }),
-      survive(SURVIVE_SECONDS, 'Survive the ~y~ambush~y~ — the rifle is on the ground', { orKill: () => gang, showTimer: true }),
-      goto(escape, 8, 'Take the ~y~pickup~y~ and get out of the swamp', { vehicle: () => truck, blip: 'vehicle' }),
+      survive(SURVIVE_SECONDS, '躲过 ~y~伏击~y~，地上有步枪', { orKill: () => gang, showTimer: true }),
+      goto(escape, 8, '开走 ~y~皮卡~y~，撤离俱乐部', { vehicle: () => truck, blip: 'vehicle' }),
       cutscene(sceneTalk('m5_done', dialogue('m5_done'))),
     ];
   },

@@ -18,6 +18,8 @@ export class CompanionBrain implements PedBrain {
   hp: number = C.hitPoints;
   downed = 0;
   private fireTimer = 0;
+  private readonly lastDry = new Vector3();
+  private hasDryPoint = false;
   private readonly buf: IPed[] = [];
   private readonly hit: RaycastHit = { entity: null, point: new Vector3(), normal: new Vector3(), toi: 0, collider: null as unknown as RaycastHit['collider'] };
 
@@ -31,6 +33,7 @@ export class CompanionBrain implements PedBrain {
     this.hp = C.hitPoints;
     this.downed = 0;
     this.fireTimer = 0;
+    this.hasDryPoint = false;
   }
 
   get isDowned(): boolean {
@@ -40,6 +43,8 @@ export class CompanionBrain implements PedBrain {
   update(ped: IPed, ctx: PedContext, dt: number): void {
     // Pinned health: damage is tracked in `hp` (see onEvent) so a single hit can never kill.
     ped.health = C.pinnedHealth;
+    // Holster the sidearm when sightseeing. Draw only after finding a threat.
+    ped.weaponId = null;
     if (!ped.vehicle) ped.state = 'scripted';
     const game = this.game;
     if (this.downed > 0) {
@@ -59,6 +64,12 @@ export class CompanionBrain implements PedBrain {
     }
     const player = game.player;
     const pv = player.mountedVehicle as IVehicle | null;
+    if (pv?.archetypeId === 'scooter') {
+      if (ped.vehicle) ped.exitVehicle();
+      ped.stop();
+      ped.face(player.position);
+      return;
+    }
     if (pv) {
       this.rideAlong(ped, pv, dt);
       return;
@@ -67,15 +78,40 @@ export class CompanionBrain implements PedBrain {
       ped.exitVehicle();
       return;
     }
+    if (game.systems.has('world')) {
+      const wp = game.world;
+      const t = ctx.playerPosition;
+      const sea = wp.waterLevelAt(t.x, t.z);
+      const dry = wp.waterLevelAt(ped.position.x, ped.position.z) === null;
+      if (dry && ped.position.y >= -.1 && ped.position.y < 20) {
+        this.lastDry.copy(ped.position);
+        this.hasDryPoint = true;
+      }
+      // Wait on the sand while the player swims, dives or takes a board.
+      // A pier is still walkable even though the water extends below it.
+      if (player.entity.sport || player.entity.swimming || (sea !== null && t.y < sea + .36)) {
+        ped.stop();
+        if (this.hasDryPoint && !dry && ped.position.y < .01) teleportPed(ped, this.lastDry);
+        ped.face(t);
+        return;
+      }
+    }
     const target = this.pickHostile(ped);
     this.follow(ped, ctx.playerPosition, ctx.playerDistance, target !== null);
-    if (target) this.engage(ped, target, dt);
+    if (target) {
+      ped.weaponId = C.combat.weapon;
+      this.engage(ped, target, dt);
+    }
   }
 
   private follow(ped: IPed, playerPos: V3, dist: number, holding: boolean): void {
     const F = C.follow;
     if (dist > F.teleportDistance) {
       tmp.set(playerPos.x - ped.position.x, 0, playerPos.z - ped.position.z).normalize().multiplyScalar(-F.distance).add(playerPos);
+      if (this.game.systems.has('world') && this.game.world.waterLevelAt(tmp.x, tmp.z) !== null && tmp.y < 1) {
+        tmp.set(playerPos.x + (playerPos.x - tmp.x), playerPos.y, playerPos.z + (playerPos.z - tmp.z));
+        if (this.game.world.waterLevelAt(tmp.x, tmp.z) !== null) tmp.copy(playerPos);
+      }
       teleportPed(ped, tmp);
       return;
     }

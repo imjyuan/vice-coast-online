@@ -1,5 +1,6 @@
 import RAPIER, { type Collider, type KinematicCharacterController, type RigidBody } from '@dimforge/rapier3d-compat';
-import { Group, Quaternion, Vector3 } from 'three';
+import { Group, Mesh, Quaternion, Vector3 } from 'three';
+import { fixture } from '../gfx/Atelier';
 import { Config } from '../core/Config';
 import {
   allocEntityId,
@@ -48,10 +49,19 @@ export class Player implements Entity, IDamageable {
   readonly collider: Collider;
   readonly controller: KinematicCharacterController;
   readonly rig: PedRig;
+  /** Visual approach to a seat. The solid capsule stays safely beside the door. */
+  boarding: V3 | null = null;
 
   /** Horizontal velocity (m/s), y is the vertical velocity. */
   readonly velocity = new Vector3();
   heading = 0;
+  chair: (V3 & { heading: number }) | null = null;
+  readonly sportTarget = new Vector3();
+  sport: 'idle' | 'walk' | 'run' | 'pass' | 'drive' | null = null;
+  greeting = 0;
+  dancing = 0;
+  private board: Mesh | null = null;
+  private boardId = -1;
   grounded = false;
   aiming = false;
   health = P.maxHealth;
@@ -135,6 +145,13 @@ export class Player implements Entity, IDamageable {
       return;
     }
     this.sinceDamage += dt;
+    if (this.sport) {
+      this.currPos.copy(this.sportTarget);
+      this.body.setNextKinematicTranslation({ x: this.currPos.x, y: this.currPos.y + CAPSULE_CENTER_Y, z: this.currPos.z });
+      this.velocity.set(0, 0, 0);
+      this.grounded = true;
+      return;
+    }
     // Health no longer regenerates automatically — player must buy and use medicine from the Hospital.
 
     const world = this.game.systems.has('world') ? this.game.world : undefined;
@@ -145,6 +162,9 @@ export class Player implements Entity, IDamageable {
       if (surfaceY === null || waterDepth < 0.72) this.swimming = false;
     } else if (surfaceY !== null && waterDepth >= 0.95) {
       this.swimming = true;
+      // Knocking the incoming fall speed down on contact keeps an ordinary
+      // beach entry afloat. Diving remains a deliberate input.
+      if (!input.dive) this.velocity.y = Math.max(this.velocity.y, -1.98);
     }
     this.submerged = surfaceY !== null && waterDepth >= 1.48;
 
@@ -189,7 +209,8 @@ export class Player implements Entity, IDamageable {
     const rightZ = -sinY;
 
     if (this.swimming && surfaceY !== null) {
-      const maxSpeed = canSprint ? 5.2 * this.stats.sprintMultiplier : 3.1;
+      const board = (this.game.interiors?.life.journal.board ?? -1) >= 0 && !this.submerged;
+      const maxSpeed = (canSprint ? 5.2 * this.stats.sprintMultiplier : 3.1) * (board ? 1.45 : 1);
       this.wantVel.set((fwdX * iy + rightX * ix) * maxSpeed, 0, (fwdZ * iy + rightZ * ix) * maxSpeed);
       const accel = len > 0.01 ? 9 : 6.5;
       this.tmp.set(this.wantVel.x - this.velocity.x, 0, this.wantVel.z - this.velocity.z);
@@ -206,6 +227,8 @@ export class Player implements Entity, IDamageable {
         targetVy = -2.4;
       } else if (input.jump) {
         targetVy = this.currPos.y >= floatFeetY - 0.18 ? 3.8 : 3.2;
+      } else if (board) {
+        targetVy = Math.max(-1.3, Math.min(1.3, (floatFeetY - this.currPos.y) * 7.2));
       } else if (this.currPos.y < floatFeetY - 0.15) {
         targetVy = Math.min(0.65, (floatFeetY - this.currPos.y) * 0.8);
       } else {
@@ -362,6 +385,7 @@ export class Player implements Entity, IDamageable {
           heading?: number;
           archetype?: { id: string; dims: { width: number }; seats: number };
           controls?: { steer: number };
+          quaternion?: Quaternion;
         };
       this.position.copy(v.position);
       const heading = v.heading ?? this.heading;
@@ -380,6 +404,10 @@ export class Player implements Entity, IDamageable {
         v.position.z - seatLocalX * sinH + seatLocalZ * cosH,
       );
       this.object3d.rotation.set(0, heading, 0);
+      if (isBike && v.quaternion) {
+        this.object3d.position.set(seatLocalX, seatLocalY, seatLocalZ).applyQuaternion(v.quaternion).add(v.position);
+        this.object3d.quaternion.copy(v.quaternion);
+      }
       this.heading = heading;
       this.quat.setFromAxisAngle(UP, heading);
       this.pose.speed01 = 0;
@@ -397,13 +425,35 @@ export class Player implements Entity, IDamageable {
       return;
     }
     this.pose.driving = false;
-    this.pose.sitting = false;
-    this.pose.steer = 0;
+    this.greeting = Math.max(0, this.greeting - dt);
+    this.dancing = Math.max(0, this.dancing - dt);
+    this.pose.sitting = !!this.chair && this.isAlive;
+    this.pose.steer = this.sport === 'drive' ? this.game.interiors?.life.boating.steer ?? 0 : 0;
     this.position.lerpVectors(this.prevPos, this.currPos, alpha);
-    this.object3d.position.copy(this.position);
-    this.object3d.rotation.y = this.heading;
+    this.object3d.position.copy(this.boarding ?? this.position);
+    this.object3d.rotation.set(0, this.heading, 0);
+    this.pose.vehicleArchetype = undefined;
+    if (this.chair && this.isAlive) {
+      this.object3d.position.set(this.chair.x, this.chair.y, this.chair.z);
+      this.object3d.rotation.y = this.chair.heading;
+    }
+    const boardId = this.swimming && !this.submerged && this.isAlive ? this.game.interiors?.life.journal.board ?? -1 : -1;
+    if (this.boardId !== boardId) {
+      this.board?.removeFromParent();
+      this.boardId = boardId;
+      this.board = boardId < 0 ? null : fixture('Longboard' + boardId)?.clone() ?? null;
+      if (this.board) {
+        this.board.rotation.x = Math.PI / 2;
+        this.board.position.set(0, 1.247, -1.32);
+        this.object3d.add(this.board);
+      }
+    }
+    if (this.board) this.board.position.y = 1.247 + .021 * Math.sin(this.game.time.elapsed * 3);
     this.quat.setFromAxisAngle(UP, this.heading);
     this.pose.speed01 = this.isAlive ? this.moveSpeed01 : 0;
+    const free = this.isAlive && !this.swimming && this.moveSpeed01 < .043 && !this.aiming && this.punchTimer <= 0;
+    this.pose.gesture = this.sport ?? (this.board && this.swimming ? 'paddle' : this.pose.sitting ? 'lounge'
+      : free && this.dancing > 0 ? 'dance' : free && this.greeting > 0 ? 'welcome' : undefined);
     this.pose.swimming = this.swimming && this.isAlive;
     // Debounce airborne state with coyoteTimer so 1-frame road/curb contact blips never flash Jump_Loop.
     this.pose.jumping = !this.grounded && (this.coyoteTimer <= 0 || this.velocity.y > 0.6) && !this.swimming && this.isAlive;
@@ -480,6 +530,11 @@ export class Player implements Entity, IDamageable {
 
   mount(vehicle: IEnterable & Entity, seat: number): void {
     if (this.mounted) return;
+    this.pose.gesture = undefined;
+    this.board?.removeFromParent();
+    this.board = null;
+    this.boardId = -1;
+    this.boarding = null;
     this.mounted = { vehicle, seat };
     this.collider.setEnabled(false);
     this.object3d.visible = true;

@@ -11,6 +11,7 @@ import { Vehicle } from '../../entities/Vehicle';
 import { Groups, type RaycastHit } from '../../physics/Physics';
 import { VehicleConfig } from './config';
 import './events';
+import { SCOOTER_STANDS } from '../../data/vehicles';
 import { pickColor, spawnParkedCars } from './ParkedSpawner';
 import { PlayerControl } from './PlayerControl';
 import { VehicleAudio } from './VehicleAudio';
@@ -62,6 +63,9 @@ export class VehicleSystem implements GameSystem, IVehiclesPeer {
       if (e.a instanceof Vehicle) handleVehicleContact(this.game, e.a, e.b);
       if (e.b instanceof Vehicle) handleVehicleContact(this.game, e.b, e.a);
     });
+    for (const { x, z, heading, color } of SCOOTER_STANDS) {
+      this.spawn('scooter', { x, y: .025, z }, heading, { color, parked: true });
+    }
     const parked = spawnParkedCars(this.game, this, Random.fromString('leonida-parked'));
     this.game.perf.set('vehicles', this.live.length);
     console.info(`[vehicles] ${parked} parked cars spawned`);
@@ -112,7 +116,7 @@ export class VehicleSystem implements GameSystem, IVehiclesPeer {
     let best: Vehicle | null = null;
     let bestD = -1;
     for (const v of this.live) {
-      if (v.hasController || v.state.occupants.length > 0) continue;
+      if (v.hasController || v.state.occupants.length > 0 || v.archetype.id === 'scooter') continue;
       const d = v.position.distanceToSquared(ref);
       if (d > bestD) {
         bestD = d;
@@ -136,7 +140,7 @@ export class VehicleSystem implements GameSystem, IVehiclesPeer {
     let bestD = Infinity;
     for (let i = 0; i < this.scratch.length; i++) {
       const v = this.scratch[i];
-      if (!v.canEnter(who)) continue;
+      if (Math.abs(v.position.y - pos.y) > 2.2 || !v.canEnter(who)) continue;
       const d = Math.hypot(v.position.x - pos.x, v.position.z - pos.z) - v.length / 2;
       if (d <= radius && d < bestD) {
         bestD = d;
@@ -190,12 +194,14 @@ export class VehicleSystem implements GameSystem, IVehiclesPeer {
     const t = this.game.time.realElapsed;
     const r2 = C.renderDistance * C.renderDistance;
     const player = this.control.vehicle;
+    this.renderer.begin();
     if (player) this.updateVisualPitch(player, dt);
     const live = this.live;
     for (let i = 0; i < live.length; i++) {
       const v = live[i];
       v.update(alpha);
-      if (v.position.distanceToSquared(cam) < r2) this.renderer.write(v, night, t);
+      const distanceSq = v.position.distanceToSquared(cam);
+      if (distanceSq < r2) this.renderer.write(v, night, t, distanceSq);
       else this.renderer.hide(v.slot);
     }
     this.renderer.commit();

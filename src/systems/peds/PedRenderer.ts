@@ -27,12 +27,17 @@ const TYPE_VARIANTS: Record<PedTypeId, readonly CastKey[]> = {
 interface RiggedSlot {
   root: Group;
   actor: CastActor;
+  elapsed: number;
+  cadence: number;
+  shaded: boolean;
 }
 
 function motionFor(ped: Ped): CastMotion {
   if (ped.pose.handsUp) return 'handsUp';
   if (ped.pose.punch) return 'punch';
   if (ped.pose.blocking) return 'block';
+  if (ped.social) return ped.social.motion;
+  if (ped.state === 'idleGroup' && ((ped.stateTime + ped.id * 1.2) % 6.8) < 2.92) return 'talk';
   if (ped.pose.speed01 >= 0.6) return 'run';
   if (ped.pose.speed01 >= 0.08) return 'walk';
   if (ped.isAlive && ped.weaponId && ped.weaponId !== 'fists' && (ped.pose.aiming || ped.isCop || ped.state === 'fight')) return 'aim';
@@ -64,8 +69,9 @@ export class PedRenderer {
       root.visible = false;
       root.add(actor.root);
       if (!rig) this.root.add(root);
-      rig = this.rigged[slot] = { root, actor };
+      rig = this.rigged[slot] = { root, actor, elapsed: 0, cadence: 0, shaded: true };
     }
+    rig.elapsed = 0;
     rig.actor.play('idle');
     // Desynchronize pedestrians waiting side by side.
     rig.actor.update((ped.id * 0.71) % 2);
@@ -80,12 +86,21 @@ export class PedRenderer {
     this.freeSlots.push(slot);
   }
 
-  write(ped: Ped): void {
+  write(ped: Ped, dist2 = 0): void {
     const rig = this.rigged[ped.instanceIndex];
     if (!rig) return;
     const { actor, root } = rig;
-    root.visible = ped.active;
-    if (!ped.active) return;
+    root.visible = ped.active && dist2 < (ped.vehicle ? 44 ** 2 : 135 ** 2);
+    if (!root.visible) return;
+    actor.distance(dist2);
+    // Keep roots interpolated at full speed. At long range the skin only
+    // needs a few poses per second and falls outside the sun's shadow map.
+    rig.cadence = dist2 < 22 ** 2 ? 0 : dist2 < 48 ** 2 ? 1 / 30 : dist2 < 80 ** 2 ? 1 / 16 : 1 / 9;
+    const shaded = !ped.vehicle && dist2 < 39 ** 2;
+    if (shaded !== rig.shaded) {
+      actor.root.traverse(part => { part.castShadow = shaded; });
+      rig.shaded = shaded;
+    }
     if (ped.vehicle) {
       const v = ped.vehicle as typeof ped.vehicle & { archetype?: { id: string; dims: { width: number } } };
       const heading = v.heading ?? ped.heading;
@@ -103,7 +118,7 @@ export class PedRenderer {
       root.rotation.set(0, heading, 0, 'YXZ');
       actor.fitSeat(v.archetype?.id);
       actor.hold(null);
-      actor.play(ped.seat === 0 ? 'drive' : 'sit');
+      actor.play(ped.seat === 0 ? isBike ? 'ride' : 'drive' : 'sit');
       return;
     }
     root.position.copy(ped.position);
@@ -114,13 +129,18 @@ export class PedRenderer {
       root.position.y += ped.pose.fallen * 0.15;
     }
     actor.fitSeat();
-    actor.hold(ped.isAlive && !ped.pose.handsUp ? ped.weaponId : null);
+    actor.hold(ped.isAlive && !ped.pose.handsUp && !ped.social ? ped.weaponId : null);
     actor.play(motionFor(ped), ped.pose.aiming);
   }
 
   commit(dt = 0): void {
     for (const rig of this.rigged) {
-      if (rig?.root.visible) rig.actor.update(dt);
+      if (!rig?.root.visible) continue;
+      rig.elapsed += dt;
+      if (rig.elapsed + 1e-6 >= rig.cadence) {
+        rig.actor.update(rig.elapsed);
+        rig.elapsed = 0;
+      }
     }
   }
 

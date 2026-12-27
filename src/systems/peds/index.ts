@@ -202,6 +202,9 @@ export class PedSystem implements GameSystem, IPedsPeer {
         this.despawn(ped);
         continue;
       }
+      // Keep outdoor brains out of isolated rooms. Interior store clerks
+      // and guards are real peds and still need their own simulation.
+      if (this.game.state.interior && Math.abs(ped.position.y - pp.y) > 75) continue;
       const dx = ped.position.x - pp.x;
       const dz = ped.position.z - pp.z;
       const dist = Math.sqrt(dx * dx + dz * dz);
@@ -216,21 +219,35 @@ export class PedSystem implements GameSystem, IPedsPeer {
       }
       ctx.playerDistance = dist;
       if (ped.isAlive && !ped.ragdolled) ped.brain.update(ped, ctx, stepDt);
+      const social = ped.social;
+      if (social) {
+        const left = social.until - this.game.time.elapsed;
+        if (left <= 0 || !ped.isAlive || ped.handsUp || ped.ragdolled || dist > 8.1 ||
+          Math.abs(ped.position.y - pp.y) > 1.65 || (ped.state !== 'wander' && ped.state !== 'idleGroup')) {
+          ped.social = undefined;
+        } else {
+          ped.stop();
+          ped.face(pp);
+        }
+      }
       ped.fixedUpdate(stepDt, this.controller);
       this.hash.update(ped, ped.position.x, ped.position.z);
     }
   }
 
   update(dt: number, alpha: number): void {
+    const eye = this.game.viewCamera.position;
     const pp = this.ctx.playerPosition;
-    if (this.game.systems.has('player')) this.spawner.update(dt, this.game.player.position);
+    if (!this.game.state.interior && this.game.systems.has('player')) this.spawner.update(dt, this.game.player.position);
     const animR2 = SIM.animRadius * SIM.animRadius;
     for (let i = 0; i < this.live.length; i++) {
       const ped = this.live[i];
       const dx = ped.position.x - pp.x;
       const dz = ped.position.z - pp.z;
-      ped.updateVisual(dt, alpha, dx * dx + dz * dz <= animR2);
-      this.renderer.write(ped);
+      const dy = ped.position.y - pp.y;
+      const dist2 = dx * dx + dz * dz + dy * dy;
+      if (dist2 < 145 ** 2) ped.updateVisual(dt, alpha, dist2 <= animR2);
+      this.renderer.write(ped, ped.position.distanceToSquared(eye));
     }
     this.renderer.commit(dt);
     this.dialogueNpc?.update(dt);

@@ -1,0 +1,30 @@
+body[data-running=treadmill] > :not(#game,#pace-track,#fade,script,style) {visibility:hidden!important}
+#pace-track {
+  position:fixed;
+  bottom:3.6vh;
+  z-index:36;
+  left:50%;
+  transform:translateX(-50%);
+  width:min(32em,91vw);
+  padding:.72em 1.4em .8em;
+  background:linear-gradient(130deg,#092935f7,#102d35ee);
+  border-radius:.55em;
+  box-shadow:0 .5em 1.8em #141d283e;
+  color:#fff2db;
+  pointer-events:none;
+  font:600 clamp(11px,min(1.56vw,2.23vh),20px)/1.5 var(--font-ui);
+  font-variant-numeric:tabular-nums;
+  text-align:center;
+  box-sizing:border-box;
+  white-space:pre;
+  overflow:hidden;
+}
+#pace-track strong {float:left;color:#ffd694}
+#pace-track b {float:right}
+#pace-track p {margin:.25em 0 0;font-size:.86em;color:#bddfd9}
+#pace-track progress {position:absolute;top:0;left:0;height:.22em;width:100%;border:0;appearance:none;background:#476770}
+#pace-track progress::-webkit-progress-bar {background:#476770}
+#pace-track progress::-webkit-progress-value {background:#ffa864}
+#pace-track div {position:relative;height:.79em;margin:.52em .12em;background:#405e68;border-radius:2px}
+#pace-track i,#pace-track em {position:absolute;inset:0 auto 0 0;background:#48b78a;border-radius:.09em}
+#pace-track em {top:-.28em;bottom:-.28em;background:white;transform:translateX(-50%);width:.22em}

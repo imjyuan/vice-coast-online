@@ -11,7 +11,15 @@
     "server": "node server/standalone.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "models:vistas": "node scripts/render-vistas.mjs",
+    "models:windows": "node scripts/render-doors.mjs",
+    "models:pack": "node scripts/pack-atelier.mjs",
+    "smoke:floors": "node scripts/smoke-doors.mjs --floors",
+    "smoke:doors": "node scripts/smoke-doors.mjs",
+    "smoke:duo": "node scripts/smoke-duo.mjs",
+    "smoke:explore": "node scripts/smoke-explore.mjs",
+    "smoke:beacon": "node scripts/smoke-beacon.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.20.0",

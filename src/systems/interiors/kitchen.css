@@ -1,0 +1,15 @@
+#coast-breakfast:not([hidden]) {
+  position: fixed; bottom: 6.6%; left: 50%; transform: translateX(-50%);
+  z-index: 32; width: min(425px, 83vw); padding: 13px 19px 12px;
+  display: grid; grid-template-columns: 1fr auto; gap: 10px;
+  color: #fff2d5; background: #102f39ef; border: 1px solid #ecbe70;
+  box-shadow: 0 7px 19px #0b18253d; border-radius: 8px;
+  font: 600 17px/1.26 system-ui, sans-serif; pointer-events: none;
+}
+#coast-breakfast div {
+  position: relative; grid-column: span 2; height: 14px;
+  background: linear-gradient(90deg, #42616a, #cf854f 77%, #d64134);
+}
+#coast-breakfast em, #coast-breakfast i { position: absolute; inset-block: 0; background: #2cbd87; }
+#coast-breakfast i { inset-block: -4px; width: 4px; margin-left: -2px; background: white; box-shadow: 0 0 5px #163436; }
+#coast-breakfast small { grid-column: span 2; text-align: center; color: #c5e6df; font-size: 13px; }

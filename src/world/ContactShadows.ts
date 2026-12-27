@@ -26,23 +26,32 @@ export class ContactShadows {
     this.shadows.frustumCulled = false;
     this.shadows.instanceMatrix.setUsage(DynamicDrawUsage);
     this.shadows.count = 0;
-    game.worldRoot.add(this.shadows);
+    game.scene.add(this.shadows);
   }
 
-  private place(p: V3, size: number): void {
+  private readonly bird = (p: V3, size: number) => {
+    const eye=this.game.viewCamera.position;
+    if ((eye.x-p.x)**2+(eye.z-p.z)**2 < 36**2) this.place(p, size, 0);
+  };
+
+  private place(p: V3, size: number, y = p.y): void {
     if (this.shadows.count >= this.shadows.instanceMatrix.count) return;
-    this.matrix.makeScale(size, 1, size * .82).setPosition(p.x, p.y + .006, p.z);
+    this.matrix.makeScale(size, 1, size * .82).setPosition(p.x, y + .006, p.z);
     this.shadows.setMatrixAt(this.shadows.count++, this.matrix);
   }
 
   update(): void {
     this.shadows.count = 0;
-    if (!this.game.worldRoot.visible || !this.game.systems.has('player')) return;
+    const room = this.game.state.interior;
+    if ((!this.game.worldRoot.visible && !room) || !this.game.systems.has('player')) return;
     const player = this.game.player;
     const feet = player.entity;
-    if (!player.isMounted && !feet.inWater && feet.grounded) this.place(player.position, 1.28);
+    if (!player.isMounted && !feet.inWater && feet.grounded && !feet.chair && !feet.boarding) {
+      this.place(player.position, room ? 1.14 : 1.28);
+    }
+    if (!room) this.game.world.city.gulls.grounded(this.bird);
     const peds = this.game.peds;
-    if (peds) {
+    if (peds && !room) {
       for (const ped of peds.all) {
         if (!ped.isAlive || ped.state === 'inVehicle' || ped.state === 'knockedDown') continue;
         const d2 = player.position.distanceToSquared(ped.position);

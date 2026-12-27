@@ -1,0 +1,44 @@
+body[data-coast-camera] > :not(#game,#coast-lens,#fade,script,style) { visibility: hidden !important; }
+#coast-lens {
+  position: fixed; inset: 0; z-index: 36; overflow: hidden; pointer-events: none;
+  font: 600 clamp(11px,1.05vw,16px)/1.6 var(--font-ui);
+  letter-spacing: .035em; color: #fffbec; text-shadow: 0 1px 5px #021921;
+}
+#coast-lens .sight {
+  position: absolute; inset: 8% 6%;
+  --tick: linear-gradient(#fffcead9,#fffcead9);
+  background: var(--tick) left top, var(--tick) left top, var(--tick) right top, var(--tick) right top,
+    var(--tick) left bottom, var(--tick) left bottom, var(--tick) right bottom, var(--tick) right bottom;
+  background-size: 26px 2px, 2px 26px; background-repeat: no-repeat;
+}
+#coast-lens .sight::before, #coast-lens .sight::after {
+  position: absolute; content: ""; border: 1px solid #fffcea42; inset: 0 33.333%; border-width: 0 1px;
+}
+#coast-lens .sight::after { inset: 33.333% 0; border-width: 1px 0; }
+#coast-lens.coast-scope .sight {
+  background: none; border-radius: 50%; border: 2px solid #e0fcdd8c; aspect-ratio: 1.45;
+  inset: 50% auto auto 50%; transform: translate(-50%,-50%); width: min(98vw,135vh);
+  box-shadow: 0 0 0 125vw #071a24, inset 0 0 44px 7px #07203380;
+}
+#coast-lens.coast-scope .sight::before { inset: calc(50% - 9px) 50%; border-width: 0 1px 0 0; border-color: #fffbd7; }
+#coast-lens.coast-scope .sight::after { inset: 50% calc(50% - 9px); border-width: 1px 0 0; border-color: #fffbd7; }
+#coast-lens strong, #coast-lens span, #coast-lens > div:not([class]) {
+  position: absolute; top: 3%; padding: .3em .96em; background: #081f2cd9; border-radius: 5px;
+}
+#coast-lens strong { left: 6%; font-weight: 600; }
+#coast-lens strong::before {
+  content: ""; display:inline-block; width: .65em; height: .65em; border-radius: 50%;
+  background: #ff805e; margin-right: .7em;
+}
+#coast-lens span { right: 6%; font: 600 1em/1.6 var(--font-mono); color: #a4f5d4; }
+#coast-lens > div:not([class]) { inset: auto auto 3.5% 50%; width: max-content; max-width: 88%; transform: translateX(-50%); text-align: center; }
+#coast-lens.clean > :not(.shutter) { display: none; }
+#coast-lens .shutter { position: absolute; inset: 0; opacity: 0; background: #fffbec; }
+
+#coast-lens .commission {
+  position: absolute; bottom: 13.7%; left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: 85%; padding: .56em 1.25em;
+  border-left: .25em solid #ffc77b; background: #102d38eb; color: #ffe4b6;
+  border-radius: .38em; text-align: center;
+}
+#coast-lens .commission.ready { border-color: #62edcc; color: #bcffeb; }

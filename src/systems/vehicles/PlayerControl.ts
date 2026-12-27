@@ -17,6 +17,7 @@ interface PendingEnter {
   driverPulled: boolean;
   doorOpened: boolean;
   startPos: Vector3;
+  approachSide: number;
 }
 
 /**
@@ -31,6 +32,7 @@ export class PlayerControl {
   private promptShown = false;
   private readonly stateInfo = { id: 'sedan', speedKmh: 0, direction: 'N' as 'D' | 'N' | 'R', health: 0 };
   private readonly door = new Vector3();
+  private readonly boarding = new Vector3();
 
   constructor(
     private readonly game: Game,
@@ -94,7 +96,7 @@ export class PlayerControl {
       return;
     }
     const carjack = target.driver !== null || target.driverEntity !== null;
-    this.setPrompt(`${carjack ? '拉下车主抢车' : '上车'} ${target.archetype.name}`);
+    this.setPrompt(`${carjack ? '拉下车主抢车' : target.archetype.id === 'scooter' ? '骑上' : '上车'} ${target.archetype.name}`);
   }
 
   private tickPending(dt: number): void {
@@ -103,7 +105,8 @@ export class PlayerControl {
     const player = g.player;
     const v = p.vehicle;
     const far = player.position.distanceTo(v.position) > I.cancelDistance + v.length / 2;
-    if (!v.isAlive || !player.isAlive || far || !v.canEnter(player.entity)) {
+    if (!v.isAlive || !player.isAlive || player.isMounted || !this.canInteract || far || !v.canEnter(player.entity)) {
+      player.entity.boarding = null;
       this.pending = null;
       return;
     }
@@ -117,7 +120,7 @@ export class PlayerControl {
     v.body.setLinvel({ x: lv.x * 0.72, y: lv.y, z: lv.z * 0.72 }, true);
     p.elapsed += dt;
 
-    const door = v.seatDoorPosition(0, this.door);
+    const door = v.seatDoorPosition(p.approachSide, this.door);
     const isBike = v.archetype.dims.width < 1.1;
     const sinH = Math.sin(v.heading);
     const cosH = Math.cos(v.heading);
@@ -141,7 +144,7 @@ export class PlayerControl {
     }
 
     // Open door cue right after reaching the door
-    if (!p.doorOpened) {
+    if (!isBike && !p.doorOpened) {
       p.doorOpened = true;
       player.entity.triggerPunch();
       g.audio.play('vehicle.door.open', { position: door });
@@ -178,11 +181,14 @@ export class PlayerControl {
       const nx = door.x + (seatWorldX - door.x) * t;
       const ny = door.y + (seatWorldY - door.y) * t;
       const nz = door.z + (seatWorldZ - door.z) * t;
-      player.entity.teleport({ x: nx, y: ny, z: nz }, v.heading);
+      // Never push the chassis sideways with the kinematic capsule.
+      player.entity.boarding = this.boarding.set(nx, ny, nz);
+      player.entity.teleport(door, v.heading);
       player.entity.moveSpeed01 = 0.25;
       return;
     }
 
+    player.entity.boarding = null;
     this.pending = null;
     this.completeEnter(v, p.carjack && !p.driverPulled);
   }
@@ -200,11 +206,13 @@ export class PlayerControl {
     this.pending = {
       vehicle: v,
       elapsed: 0,
-      duration: carjack ? 1.32 : 0.82,
+      duration: carjack ? 1.32 : v.archetype.id === 'scooter' ? .69 : .82,
       carjack,
       driverPulled: false,
       doorOpened: false,
       startPos: player.position.clone(),
+      approachSide: !carjack && (player.position.x - v.position.x) * Math.cos(v.heading)
+        - (player.position.z - v.position.z) * Math.sin(v.heading) < 0 ? 1 : 0,
     };
   }
 
@@ -228,7 +236,7 @@ export class PlayerControl {
     if (seat < 0) return;
     g.player.mount(v, seat);
     this.vehicle = v;
-    g.audio.play('vehicle.door.close', { position: door });
+    if (v.archetype.id !== 'scooter') g.audio.play('vehicle.door.close', { position: door });
     g.audio.play('vehicle.engine.start', { position: v.position });
   }
 
@@ -250,7 +258,7 @@ export class PlayerControl {
     const door = v.seatDoorPosition(0, this.door);
     v.exit(g.player.entity);
     g.player.dismount(door);
-    g.audio.play('vehicle.door.open', { position: door });
+    if (v.archetype.id !== 'scooter') g.audio.play('vehicle.door.open', { position: door });
     this.vehicle = null;
     if (speed > I.exitDamageSpeed) g.player.applyDamage({ amount: speed * I.exitDamagePerMs, type: 'fall', source: v });
   }
@@ -258,7 +266,10 @@ export class PlayerControl {
   /** Called by the system when a vehicle is despawned while the player is inside it. */
   forceExit(v: Vehicle): void {
     if (this.vehicle === v) this.exitCurrent();
-    if (this.pending?.vehicle === v) this.pending = null;
+    if (this.pending?.vehicle === v) {
+      if (this.game.systems.has('player')) this.game.player.entity.boarding = null;
+      this.pending = null;
+    }
   }
 
   private honk(v: Vehicle): void {

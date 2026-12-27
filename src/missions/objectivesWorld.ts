@@ -23,7 +23,7 @@ function warnOnce(key: string, message: string): void {
  * the objective arms on the first star and otherwise waits a short grace period outdoors
  * before accepting "no cops at all".
  */
-export function escapeWanted(text = 'Lose the ~y~cops~y~'): Objective {
+export function escapeWanted(text = '甩掉 ~y~警察~y~'): Objective {
   let armed = false;
   let calm = 0;
   return custom({

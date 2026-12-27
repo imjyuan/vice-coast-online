@@ -3,6 +3,7 @@ import './bottom-stack.css';
 import { el, setVisible, type UiComponent } from './dom';
 
 const KEY_LABELS: Record<string, string> = {
+  mission: 'E',
   Space: 'SPACE',
   ShiftLeft: 'SHIFT',
   Escape: 'ESC',

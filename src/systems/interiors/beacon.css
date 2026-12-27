@@ -1,0 +1,50 @@
+body.watching-light :is(.hud,.minimap,.bottom-stack,.mp-badge,.notifications,#coast-address) { visibility: hidden }
+.beacon-watch {
+  position: fixed;
+  inset: 0;
+  z-index: 37;
+  background: radial-gradient(ellipse at center,transparent 34%,#0b253442 65%,#061821d6);
+  color: #fff4d4;
+  font: 700 clamp(13px,1.4vw,20px)/1.4 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  pointer-events: none;
+  --signal: #ffca81;
+}
+.beacon-watch[hidden] { display: none }
+.beacon-watch.on-target { --signal: #79ffda }
+.beacon-watch > div { position: absolute; left: 50%; transform: translateX(-50%) }
+.beacon-info,.beacon-readout {
+  background: #0b2d36ec;
+  border-radius: 10px;
+  padding: .6em 1.3em;
+  border: 1px solid #a4eff135;
+  box-shadow: 0 4px 20px #06263642;
+  width: max-content;
+  max-width: 86vw;
+}
+.beacon-info { top: 5vh; display: flex; gap: 1.5em; border-top-color: #ffbe72 }
+.beacon-info time { color: #9afbd7 }
+.beacon-readout { bottom: 5vh }
+.beacon-readout span { color: var(--signal) }
+.beacon-readout small { display: block; margin-top: .38em; font-weight: 500 }
+.beacon-reticle {
+  top: calc(50% - 6.4vh);
+  box-sizing: border-box;
+  height: 12.8vh;
+  width: 12.8vh;
+  border-radius: 50%;
+  border: 2px solid var(--signal);
+  box-shadow: 0 0 4px #06171b, inset 0 0 3px #06171b;
+}
+.beacon-reticle::before, .beacon-reticle::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 1px);
+  left: calc(50% - 2.6vh);
+  width: 5.2vh;
+  height: 2px;
+  background: var(--signal);
+  box-shadow: 0 0 4px #071e22aa;
+}
+.beacon-reticle::after { transform: rotate(90deg) }

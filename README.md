@@ -1,78 +1,72 @@
 # 罪恶海岸 Online · Vice Coast Online
 
-基于 **Three.js + Rapier3D + TypeScript + WebSocket** 打造的浏览器 3D 开放世界与多人联机犯罪沙盒游戏。  
-A browser-based 3D open-world crime sandbox & multiplayer game built with Three.js, Rapier physics, TypeScript, and WebSockets.
+[在线游玩](https://imjyuan.github.io/vice-coast-online/) · [按键与活动指南](CONTROLS.md) · [MIT 许可证](LICENSE)
 
----
+![日落栈桥、摩天轮与北岬灯塔，游戏实景](docs/coast/cover.webp)
 
-## 核心特色 · Features
+在海边醒来，找一间能看见海的公寓，把亲手拍下的灯塔挂在客厅。也可以和搭档开始八章剧情，沿着海滨大道驾车穿过整座城。
 
-- **霓虹海滨开放世界**：海滩大道、酒店别墅、游艇码头、24 小时昼夜循环与水面游泳/潜水（支持呼吸值与水下视觉）。
-- **多人联机模式（支持局域网 & 跨网公网联机）**：
-  - 内置 WebSocket 联机中继服务器（支持开发服一体化启动或独立部署 `npm run server`），支持自定义 `?ws=` 联机地址。
-  - 实时位置/姿态/载具同步、联机文字聊天（`T`）、联机大厅房间系统（`O`）与玩家间 PvP。
-  - 4 种 GTA Online 风格自由模式多人活动：**山丘之王（King of the Castle）**、**抢手货（Hot Property）**、**极速检查点（Checkpoint Rush）**、**赏金猎人（Bounty Hunt）**。
-- **1~6 星警察通缉与枪战系统**：
-  - 杀人（枪击、肉搏、开车撞杀）必定升星，星级越高追捕的警车、警察、SWAT 特警、路障钉刺带与武装直升机越多。
-  - 3D 警车/特警车/全系枪械模型，持枪 NPC 与警察会开枪反击，主角中枪会扣血致死；击杀 NPC 必掉现金，持枪敌人阵亡必掉 3D 武器拾取物。
-- **医院买药治疗体系**：
-  - 取消自动回血，受伤后需前往地图红十字 **【医院】** 按 `E` 购药（`$150/份`，上限 5 份），徒步按 `H` 吃药恢复生命值。
-- **可进入室内商店与抢劫玩法**：
-  - 武器店（买全系枪械/弹药/防弹衣，或直接击杀/瞄准店员抢店洗劫现金与展示枪械）、24/7 便利店、加油站、餐厅、银行、珠宝行、安全屋、赌场（21 点 / 轮盘 / 老虎机 / 幸运大转盘）。
-- **全地形自由驾驶 & 清晰中文化大地图**：
-  - 解除马路限制，支持城市道路、人行道、海滩与广场全地形自由驾驶。
-  - 小地图与全屏大地图（`M`）配备清晰中文地标图标与胶囊名牌，医院、武器店等核心地点一眼分辨。
+## 第一次到海岸
 
----
+推荐在支持 WebGL 2 的桌面浏览器里使用键盘和鼠标。点击画面控制视角，按 `Esc` 调整画质、音量和操作设置。首次打开需要下载人物、城市模型和窗景，加载时间取决于网络与显卡。
 
-## 快速运行 · Quick Start
+- **自由漫游**直接从海滨出发。按 `M` 搜索“酒店 台球”，选择一座楼里的球厅。走到门牌前按 `E`，进楼后按 `I`，选择目的层。想回地面就在电梯中选 `G`。
+- **开始新游戏**进入米拉和凯的八章故事。空闲时长按 `Q`，移动鼠标选择角色。剧情与漫游分开存档，按 `P` 快速保存。在同一浏览器、同一站点继续游玩，清除站点数据也会清掉本地进度。
+- **漫游手册**用 `J` 打开。按 `X` 看摄影委托，`B` 找快艇码头，`L` 追踪《末班船》，`C` 翻明信片。`G` 可以向身边的行人招手。
 
-```bash
-npm install
+| 海边的米拉 | 北岬灯塔 |
+| --- | --- |
+| ![米拉实机近景](docs/coast/mira.webp) | ![北岬木桥与灯塔](docs/coast/beacon.webp) |
+| 珊瑚水族室 | 九标计时赛 |
+| ![楼上水族室](docs/coast/reef.webp) | ![快艇穿越浮标](docs/coast/regatta.webp) |
+
+## 地图上有什么
+
+- **177 处可进入的街道地址**。其中 175 处在门口按 `E` 进出，双层别墅和北岬灯塔可直接步行进入。145 栋多层建筑另有 914 个楼上空间。每层开放一处可游玩的室内，按需加载，复用 15 种主题并独立记录到访。窗户后面没有逐户划分单元房。另有 23 处酒店露台。
+- **生活与探索**。在公寓换客厅布置、挂照片、煎松饼，去邮局接派送单、寄明信片，跟路人问路或跳舞。还有放映厅、水族室、台球厅、街机、健身、换装和摩天轮。
+- **海湾与港口**。沙滩上的足迹会被潮水冲淡。长板、游泳和潜水之外，可以从南岸码头驾艇出海，在沙排场打比赛，或走过木桥，爬完北岬灯塔 96 级台阶，值一班夜岗。
+- **城市行动**。开车、买枪、抢店，或在赌场玩二十一点、轮盘、老虎机和幸运转盘。通缉从一星到六星，追捕包括警车、特警、路障和直升机。医院里按 `E` 买药，每份 $150，最多带 5 份，徒步时按 `H` 恢复 60 点生命。
+- **联机**。`O` 打开房间大厅，`T` 聊天。支持同层角色可见、换装和载具同步、玩家对战，以及山丘之王、抢手货、极速检查点和赏金猎人四种多人活动。GitHub Pages 提供静态客户端，公网联机需另配 WebSocket 中继。
+
+## 本地运行
+
+建议使用 Node.js 22.12 以上或 Node.js 24，已在 Node.js 24 上验证。项目使用 TypeScript、Three.js、Rapier、Vite 和 WebSocket。
+
+```sh
+npm ci
 npm run dev
 ```
 
-启动后在浏览器打开 `http://localhost:5173` 即可游玩（点击画面锁定视角，`Esc` 暂停）。
+打开终端显示的地址，通常为 `http://localhost:5173/`。开发服务器带 `/ws` 中继，同一可信局域网内可使用终端显示的 Network 地址。请勿将开发服务器直接暴露到公网。
 
-### 联机服务器启动
+### 生产构建与联机
 
-- **同局域网联机**：运行 `npm run dev` 后，同一 Wi-Fi/局域网的朋友直接访问终端显示的 `Network` 地址即可。
-- **跨网公网联机**：
-  - 方式一：使用内网穿透工具（如 Cloudflare Tunnel / ngrok）映射 `5173` 端口；
-  - 方式二：单独运行联机中继服 `npm run server`（默认端口 `8787`），客户端在联机大厅输入 `wss://你的域名/ws` 或通过 `?ws=wss://你的域名/ws` 参数连接。
-
----
-
-## 常用按键 · Controls
-
-| 按键 | 功能 |
-| --- | --- |
-| `W A S D` | 移动 / 驾驶 |
-| `Shift` / `Space` / `C` | 冲刺 / 跳跃（水中上浮）/ 潜水 |
-| `鼠标左键` / `鼠标右键` | 开火・近战 / 瞄准・格挡 |
-| `Tab` / `1-6` / `R` | 武器轮盘 / 切枪 / 换弹 |
-| `F` | 上车 / 下车 / 抢车 |
-| `E` | 交互 / 进出商店 / 医院买药 / 买枪 |
-| `H` | 吃药治疗（消耗 1 份药品，+60 生命值） |
-| `M` | 打开 / 关闭全屏地图（左键设导航点） |
-| `O` / `T` | 联机大厅 / 联机聊天 |
-| `Esc` | 暂停菜单 |
-
----
-
-## 开发脚本 · Scripts
-
-```bash
-npm run dev        # 启动开发服务器（含内置 WebSocket 联机中继）
-npm run server     # 启动独立 WebSocket 联机服务器
-npm run typecheck  # TypeScript 类型检查
-npm test           # 运行 Vitest 单元测试
-npm run build      # 构建生产静态包至 dist/
-npm run preview    # 本地预览 dist/
+```sh
+npm run build
+npm run server
 ```
 
----
+独立服务默认在 `http://localhost:3000/` 提供 `dist/` 和 `/ws`，可设置 `HOST` 和 `PORT`。`npm run preview` 用于预览静态构建。部署静态网站时发布 `dist/` 的内容，包括 `.nojekyll`。Vite 使用相对路径，支持 GitHub Pages 的仓库子目录。
 
-## 开源协议 · License
+公网多人游戏需要在自有服务器部署中继，用支持 WebSocket 升级的反向代理提供 HTTPS 和 WSS。在 `O` 大厅填写 `wss://你的域名/ws`，或者给游戏网址加上 `?ws=wss://你的域名/ws`。好友使用相同的中继和房间。公开服务请自行配置访问和流量限制。只玩剧情和自由漫游不需要中继。
 
-本项目代码基于 [MIT License](LICENSE) 开源，仅供学习与非商业娱乐用途。
+## 资源与验证
+
+网页运行资源放在 `public/models/cast/` 与 `public/models/atelier/`。Blender 5.3 制作了 12 个角色和 249 个环境、道具、交通工具部件。米拉和索尔分别提供动作，其他角色在网页端共享兼容动作以节省下载量。构建按引用复制资源，并为模型和贴图生成内容版本号。仓库已含运行需要的资产，启动游戏无需安装 Blender 或重烘窗景。
+
+```sh
+npm run typecheck
+npm test
+npm run build
+npx playwright install chromium
+npm run smoke
+npm run smoke:doors
+npm run smoke:floors
+npm run smoke:explore
+npm run smoke:beacon
+npm run smoke:duo
+```
+
+可用 `CHROME_PATH` 指向现有 Chromium 可执行文件。专项测试读取生产构建，修改游戏后请先重新构建。`smoke:doors` 和 `smoke:floors` 检查进出与交互点可达性，`smoke:explore` 检查导航和分档，`smoke:beacon` 检查登塔、读档和巡测，`smoke:duo` 会开两个本地浏览器连接测试中继。
+
+更换 Blender 导出的原始 GLB 后可运行 `npm run models:pack` 做 Meshopt 压缩和解码校验。`models:vistas` 与 `models:windows` 供场景制作者重新拍摄窗景。更新资源后再构建。代码许可见 [LICENSE](LICENSE)。

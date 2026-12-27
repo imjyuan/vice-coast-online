@@ -1,3 +1,4 @@
+import { playerState } from './playerState.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
@@ -16,7 +17,7 @@ import {
   type OnlineModeId,
   type PlayerNetState,
   type ServerMessage,
-} from '../src/systems/multiplayer/protocol';
+} from '../src/systems/multiplayer/protocol.ts';
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
@@ -135,26 +136,14 @@ export class RoomManager {
 
     switch (msg.type) {
       case 'state': {
-        const s = msg.state;
-        peer.state = {
-          ...peer.state,
-          name: sanitizePlayerName(s.name || peer.state.name),
-          color: s.color || peer.state.color,
-          x: s.x,
-          y: s.y,
-          z: s.z,
-          heading: s.heading,
-          speed01: s.speed01,
-          jumping: s.jumping,
-          swimming: s.swimming,
-          driving: s.driving,
-          vehicleArchetype: s.vehicleArchetype,
-          vehicleColor: s.vehicleColor,
-          health: s.health,
-          alive: s.alive,
-          weaponId: s.weaponId,
-          emote: s.emote,
-        };
+        const next = playerState(peer.state, msg.state, sanitizePlayerName);
+        if (!next) return;
+        const ev = room.event;
+        if (ev?.mode === 'hot_property' && ev.holderId === peer.id && next.interior && !peer.state.interior) {
+          ev.itemPos = { x: peer.state.x, y: peer.state.y, z: peer.state.z };
+          ev.holderId = null;
+        }
+        peer.state = next;
         break;
       }
       case 'chat': {
@@ -182,7 +171,7 @@ export class RoomManager {
       }
       case 'hit': {
         const target = room.peers.get(msg.targetId);
-        if (!target || target.id === peer.id || !target.state.alive) break;
+        if (!target || target.id === peer.id || !target.state.alive || (target.state.interior ?? null) !== (peer.state.interior ?? null)) break;
         const dmg = Math.max(1, Math.min(100, msg.damage));
         target.socket.send({
           type: 'damage',
@@ -266,7 +255,7 @@ export class RoomManager {
       }
       case 'claim_checkpoint': {
         const ev = room.event;
-        if (!ev || ev.mode !== 'checkpoints') break;
+        if (peer.state.interior || !ev || ev.mode !== 'checkpoints') break;
         const expected = ev.playerProgress[peer.id] ?? 0;
         if (msg.index !== expected || expected >= ev.checkpoints.length) break;
         const cp = ev.checkpoints[expected];
@@ -282,7 +271,7 @@ export class RoomManager {
       }
       case 'pickup_briefcase': {
         const ev = room.event;
-        if (!ev || ev.mode !== 'hot_property' || ev.holderId !== null || !peer.state.alive) break;
+        if (!ev || ev.mode !== 'hot_property' || ev.holderId !== null || peer.state.interior || !peer.state.alive) break;
         if (dist2D(peer.state, ev.itemPos) <= 8) {
           ev.holderId = peer.id;
           this.broadcastChat(room, {
@@ -441,7 +430,7 @@ export class RoomManager {
     if (ev.mode === 'koth') {
       const inside: RoomPeer[] = [];
       for (const p of room.peers.values()) {
-        if (p.state.alive && dist2D(p.state, ev.zonePos) <= ev.zoneRadius) inside.push(p);
+        if (!p.state.interior && p.state.alive && dist2D(p.state, ev.zonePos) <= ev.zoneRadius) inside.push(p);
       }
       if (inside.length === 1) {
         const king = inside[0];
@@ -466,7 +455,7 @@ export class RoomManager {
         }
       } else {
         for (const p of room.peers.values()) {
-          if (p.state.alive && dist2D(p.state, ev.itemPos) <= 4.5) {
+          if (!p.state.interior && p.state.alive && dist2D(p.state, ev.itemPos) <= 4.5) {
             ev.holderId = p.id;
             this.broadcastChat(room, {
               id: randomUUID().slice(0, 8),
@@ -552,6 +541,7 @@ export class RoomManager {
 
   private broadcastExcept(room: RoomState, excludeId: string, msg: ServerMessage): void {
     for (const p of room.peers.values()) {
+      if (msg.type === 'shoot' && (room.peers.get(excludeId)?.state.interior ?? null) !== (p.state.interior ?? null)) continue;
       if (p.id !== excludeId) p.socket.send(msg);
     }
   }
