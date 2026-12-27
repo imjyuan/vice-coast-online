@@ -56,6 +56,12 @@ export const VEHICLE_RECIPES: RecipeTable<'vehicle.'> = {
       s.lfo(38, 0.15, s.out.gain, 'sine');
     },
   },
+  'vehicle.engine.jet.loop': {
+    build: (s) => {
+      s.noiseSrc('brown', s.filter('lowpass', 470, .68, s.gain(.92)));
+      s.noiseSrc('white', s.filter('bandpass', 1170, 1.44, s.gain(.105)));
+    },
+  },
   'vehicle.engine.helicopter.loop': { build: (s) => buildHelicopter(s) },
   'vehicle.engine.start': {
     build: (s) => {

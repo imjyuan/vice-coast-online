@@ -66,6 +66,9 @@ export async function preloadModels(
   await Promise.all(Array.from({ length: 5 }, worker));
   transfer.clear();
   if (!loadedModels.has('atelier')) throw new Error('Unable to load coastal scenery');
+  // These scenes have no substitute. Fail here, while the loading screen
+  // can still offer a retry, before registering half of the world systems.
+  if (!loadedModels.has('zephyr')) throw new Error('Unable to load airfield models');
   // A missing secondary mesh can use Sol, but a missing bank cannot animate its cast.
   for (const key of MOTION_BANKS) {
     if (!loadedAnimations.has(key)) throw new Error('Unable to load motion library: ' + key);
@@ -175,6 +178,9 @@ const WEAPON_MODEL_META: Record<string, { key: ModelAssetKey; targetLen: number 
   shotgun: { key: 'gun_shotgun', targetLen: 0.92 },
   rifle: { key: 'gun_rifle', targetLen: 0.88 },
   sniper: { key: 'gun_sniper', targetLen: 1.15 },
+  rocket: { key: 'gun_rocket', targetLen: 1.24 },
+  grenade: { key: 'gun_grenade', targetLen: .82 },
+  revolver: { key: 'gun_revolver', targetLen: .48 },
 };
 
 /** A held prop is already authored in armature space with a grip origin.

@@ -66,6 +66,7 @@ export class Player implements Entity, IDamageable {
   aiming = false;
   health = P.maxHealth;
   armor = P.maxArmor;
+  spareArmor = 0;
   medkits = 0;
   stamina = 1;
   private staminaExhausted = false;
@@ -483,6 +484,12 @@ export class Player implements Entity, IDamageable {
       const absorbed = Math.min(this.armor, amount * P.armorAbsorb);
       this.armor -= absorbed;
       amount -= absorbed;
+      if (this.armor <= 0 && this.spareArmor > 0 && amount < this.health) {
+        this.armor = this.spareArmor;
+        this.spareArmor = 0;
+        this.game.ui?.notify('已穿上备用防弹衣');
+        this.game.audio.play('pickup.armor');
+      }
     }
     this.health -= amount;
     this.sinceDamage = 0;
@@ -503,6 +510,7 @@ export class Player implements Entity, IDamageable {
   respawn(position: V3, heading: number, reason: 'wasted' | 'busted'): void {
     this.health = P.maxHealth;
     this.armor = 0;
+    this.spareArmor = 0;
     this.stamina = 1;
     this.staminaExhausted = false;
     this.breath = 1;

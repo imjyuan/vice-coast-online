@@ -35,6 +35,7 @@ export class Journal {
   rally = 0;
   /** Personal best in hundredths of a second. Zero means no finish yet. */
   regatta = 0;
+  airTime = 0;
   letters = 0;
   log = 0;
   tempo = 0;
@@ -106,7 +107,7 @@ export class Journal {
       rewards: Object.fromEntries(this.rewards), delivery: this.delivery && { ...this.delivery }, delivered: this.delivered,
       mailed: Object.fromEntries(this.mailed), replies: [...this.replies],
       savings: this.savings, outfits: { ...this.outfits }, board: this.board, best: this.best, rally: this.rally, letters: this.letters,
-      log: this.log, tempo: this.tempo, regatta: this.regatta, brunch: this.brunch, balls: this.balls,
+      log: this.log, tempo: this.tempo, regatta: this.regatta, airTime: this.airTime, brunch: this.brunch, balls: this.balls,
       homes: Object.fromEntries(Array.from(this.homes, ([key, decor]) => [key, { ...decor }] as const)),
     };
   }
@@ -148,6 +149,7 @@ export class Journal {
     this.board = typeof saved?.board === 'number' && [0, 1, 2].includes(saved.board) ? saved.board : -1;
     this.best = count(saved?.best);
     this.rally = count(saved?.rally);
+    this.airTime = count(saved?.airTime);
     this.regatta = count(saved?.regatta, REGATTA_TIME * 100);
     this.brunch = count(saved?.brunch, 100);
     this.balls = count(saved?.balls, 6);

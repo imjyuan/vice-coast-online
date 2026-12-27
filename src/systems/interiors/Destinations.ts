@@ -2,6 +2,7 @@ import type { Game } from '../../core/Game';
 import type { V3 } from '../../core/entities';
 import type { Place } from '../../world/Places';
 import { BIRD_SPOT } from '../../world/city/SilverGulls';
+import { BEACH_GATE, FLOAT_GATE } from '../../world/city/AirStation';
 import { BOARD } from '../../world/city/Moorings';
 import { LANDING } from '../../world/city/PierWheel';
 import { FOUNTAIN } from '../../world/city/TideGardens';
@@ -10,6 +11,13 @@ import { COMMISSIONS } from './PhotoTour';
 import { COURTS } from './SandVolley';
 
 export type Destination = Pick<Place, 'id' | 'name' | 'door' | 'address'> & { arrival?: number; roofId?: string };
+
+export const HELI_TRIP: Destination = {
+  id: 'helipad', name: '北湾空港 · 直升机', door: BEACH_GATE, address: 'E  登机 · 空格垂直起飞 · 直升飞机', arrival: 2.1,
+};
+export const PLANE_TRIP: Destination = {
+  id: 'plane', name: '北湾空港 · 水上飞机', door: FLOAT_GATE, address: '栈桥尽头 · E  驾驶飞行器 · W 滑跑起飞', arrival: 1.85,
+};
 
 export const HARBOUR_TRIP: Destination = {
   id: 'harbour', name: '南岸游艇码头', door: BOARD, address: 'E  驾驶快艇或参加九标赛', arrival: 2.34,
@@ -39,7 +47,7 @@ export function outings(game: Game, pos: V3): Destination[] {
   add('fountain', '珍珠喷泉', { ...FOUNTAIN, z: FOUNTAIN.z - 4.95 }, 'E  点亮花园水舞');
   const court = nearest(COURTS, pos);
   if (court) add('volley', court.name, { x: court.x - 4.39, y: 0, z: court.z + 5.19 }, 'E  沙滩排球，三分制');
-  out.push(HARBOUR_TRIP);
+  out.push(HARBOUR_TRIP, HELI_TRIP, PLANE_TRIP);
   add('birdwatch','沙滩观鸥点',BIRD_SPOT,'K  看海鸥 · 4 取景 / G 惊飞 / X 拍摄',1.18);
   const scooter = nearest((game.vehicles?.all ?? []).filter(v => v.archetypeId === 'scooter' && v.isAlive
     && !v.state.wrecked && !v.state.occupants.length && !v.driver).map(v => v.position), pos);

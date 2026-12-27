@@ -24,6 +24,7 @@ export class Pickup implements Entity {
   /** Slot in the renderer for this kind; -1 while pooled. */
   instanceIndex = -1;
   active = false;
+  interior: string | null = null;
 
   spawn(kind: PickupKind, position: V3, value: number, weaponId: WeaponId | undefined, spin: number): void {
     this.pickupKind = kind;

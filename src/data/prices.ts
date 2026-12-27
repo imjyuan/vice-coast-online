@@ -21,10 +21,13 @@ export const WEAPON_PRICES: Readonly<Record<BuyableWeaponId, WeaponPrice>> = {
   shotgun: { price: 1500, ammo: 80 },
   rifle: { price: 3000, ammo: 100 },
   sniper: { price: 5000, ammo: 150 },
+  revolver: { price: 2100, ammo: 75 },
+  grenade: { price: 6400, ammo: 440 },
+  rocket: { price: 8500, ammo: 380 },
 };
 
 /** Gun-store shelf order (cheapest first). */
-export const BUYABLE_WEAPONS: readonly BuyableWeaponId[] = ['pistol', 'smg', 'shotgun', 'rifle', 'sniper'];
+export const BUYABLE_WEAPONS: readonly BuyableWeaponId[] = ['pistol', 'smg', 'shotgun', 'revolver', 'rifle', 'sniper', 'grenade', 'rocket'];
 
 export const ARMOR_PRICE = 500;
 export const ARMOR_AMOUNT = 100;

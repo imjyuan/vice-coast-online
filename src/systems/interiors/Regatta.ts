@@ -1,5 +1,6 @@
 import { MathUtils } from 'three';
 import { Config } from '../../core/Config';
+import { FLOATS, JETTY } from '../../world/city/AirStation';
 import { BEACON, LIGHT_MARKS } from '../../world/city/BeaconSite';
 import { BERTH, moorings, SLIP, YACHT } from '../../world/city/Moorings';
 
@@ -17,6 +18,9 @@ const barriers = [
   [934, 985.2, -4.98, 4.98],
   [BEACON.bridge, BEACON.x-12, BEACON.z-2.36, BEACON.z+2.36],
   [954, 969, -13.67, -3.3],
+  [JETTY.start, JETTY.end, JETTY.z - JETTY.half, JETTY.z + JETTY.half],
+  // The seaplane is always moored when the local player is at the helm.
+  [FLOATS.x - 3.36, FLOATS.x + 3.36, FLOATS.z - 1.48, FLOATS.z + 1.48],
   [SLIP.start, SLIP.end, SLIP.z - SLIP.half - .3, SLIP.z + SLIP.half + .3],
   [YACHT.x - 9.1, YACHT.x + 8.34, YACHT.z - 2.65, YACHT.z + 2.65],
 ];

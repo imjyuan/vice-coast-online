@@ -6,3 +6,5 @@ export function playerState(
 
 type Shot = Extract<ClientMessage, { type: 'shoot' }>;
 export function visualShot(shot: Shot): Omit<Shot, 'type'> | null;
+
+export function streetDistance(s: PlayerNetState, target: { x: number; y: number; z: number }): number;

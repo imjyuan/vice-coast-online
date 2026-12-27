@@ -91,6 +91,8 @@ export class InteriorsSystem implements GameSystem {
 
   // --- Loop ------------------------------------------------------------------
 
+  fixedUpdate(dt: number): void { this.life.flight.fixedUpdate(dt); }
+
   update(dt: number): void {
     this.framework.update(dt);
     if (!this.game.systems.has('player')) return;

@@ -55,7 +55,10 @@ export class GunStorePanel {
     footer.append(this.msgEl, el('div', '', '↑↓ 浏览 · 回车 购买 · Backspace/Esc 离开'));
     win.append(header, this.list, footer);
     this.el.appendChild(win);
-    this.nav.onMove = () => this.game.audio.play('ui.blip');
+    this.nav.onMove = () => {
+      this.game.audio.play('ui.blip');
+      this.nav.current?.scrollIntoView({ block: 'nearest' });
+    };
   }
 
   get isOpen(): boolean {

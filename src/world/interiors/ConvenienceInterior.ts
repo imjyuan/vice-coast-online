@@ -1,11 +1,13 @@
 import { Group } from 'three';
 import type { StoreDef } from '../../data/shops';
+import type { Armory } from './GunStoreInterior';
 import type { InteriorDefinition } from './Interiors';
 import { StoreKit, counter, entrance, storeOffset, type StoreLayout } from './StoreKit';
 
 export interface StoreInterior {
   definition: InteriorDefinition;
   layout: StoreLayout;
+  armory?: Armory;
   /** Scene group of the built interior (set on first build); shop peds hang their proxy rigs here. */
   sceneRoot: Group | null;
 }

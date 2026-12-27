@@ -34,6 +34,11 @@ const street: Partial<Record<Venue, string>> = {
   post: '寄信 送货 快递 包裹 派送', villa: '住宅 睡觉 海边', florist: '花店 花束',
   beacon: '螺旋楼梯 观景台 透镜 长桥 灯光 灯塔 信号 北岸 lighthouse', rescue: '电台 末班船', pier: '摩天轮 末班船 铜锁箱 街机', gallery: '展览 明信片',
 };
+const keywords: Record<string,string> = {
+  gunstore: '武器店 子弹谷仓枪械店 枪店 买枪 火箭炮 火箭筒 RPG 榴弹发射器 左轮手枪 弹药 补弹 装备 防弹衣 护甲',
+  helipad: '北湾机场 停机坪 红鹭 直升飞机 直升机 飞行器 飞行 穿环',
+  plane: '北湾机场 水上飞机 水飞机 飞机 海燕 飞行器 飞行 穿环',
+};
 const normalize = (s: string) => s.normalize('NFKC').trim().toLowerCase();
 
 /** Built from the live address registry when M opens. One hit per address,
@@ -48,12 +53,12 @@ export function mapDirectory(places: readonly Place[], trips: readonly Destinati
       floor: { address:p.id, stop:'RF', name:'观景露台' }});
     return {
       destination:p, venue:p.venue, levels,
-      text: normalize([p.name,p.address,p.address.replace(/\s+/g,''),VENUES[p.venue],street[p.venue] ?? ''].join(' ')),
+      text: normalize([p.name,p.address,p.address.replace(/\s+/g,''),VENUES[p.venue],street[p.venue] ?? '',keywords[p.id] ?? ''].join(' ')),
     };
   });
   for (const t of trips) {
     if (t.id === 'roof') continue;
-    entries.push({ destination:t, text:normalize(t.name + ' ' + t.address), levels:[] });
+    entries.push({ destination:t, text:normalize([t.name, t.address, keywords[t.id] ?? ''].join(' ')), levels:[] });
   }
   return entries;
 }

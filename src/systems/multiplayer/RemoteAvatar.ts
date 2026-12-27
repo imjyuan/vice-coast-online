@@ -11,6 +11,7 @@ import type { V3 } from '../../core/entities';
 import type { Object3D } from 'three';
 import { isVehicleArchetypeId, scooterLean, VEHICLES } from '../../data/vehicles';
 import { DisplayCar } from '../../gfx/MotorWorks';
+import { Aircraft } from '../../gfx/Aircraft';
 import { Runabout } from '../../gfx/Runabout';
 import { fixture } from '../../gfx/Atelier';
 import { CastActor, type CastMotion } from '../../gfx/CastActor';
@@ -41,6 +42,8 @@ export class RemoteAvatar {
 
   private car?: DisplayCar;
   private launch?: Runabout;
+  private aircraft?: Aircraft;
+  private flightTime = 0;
   private board?: Mesh;
   private boardId = -1;
 
@@ -108,7 +111,7 @@ export class RemoteAvatar {
 
   fire(id: string, direction: V3): Object3D | undefined {
     const s = this.state;
-    if (!s.alive || s.driving || s.swimming || s.emote) return;
+    if (!s.alive || s.driving || s.swimming || s.emote || s.aircraft) return;
     // A trigger message can arrive before the next 20 Hz inventory snapshot.
     this.shotWeapon = id;
     return this.actor.fire(id, direction);
@@ -154,7 +157,23 @@ export class RemoteAvatar {
       this.tagSprite.position.y = 2.15;
     }
 
-    const helm = !s.driving && s.alive && s.emote === 'helm';
+    const flying = s.alive && !s.driving && !s.swimming && !s.interior ? s.aircraft : undefined;
+    this.charPivot.visible = !flying;
+    if (this.aircraft && this.aircraft.type !== flying) {
+      this.aircraft.dispose();
+      this.aircraft = undefined;
+    }
+    if (flying) {
+      if (!this.aircraft) {
+        this.aircraft = new Aircraft(flying);
+        this.root.add(this.aircraft.root);
+      }
+      this.aircraft.root.rotation.set(-(s.nose ?? 0), 0, s.bank ?? 0, 'YXZ');
+      this.flightTime += dt;
+      this.aircraft.animate(this.flightTime, dt, flying === 'helicopter' ? 1 : .48 + s.speed01 * .5);
+      this.tagSprite.position.y = 4.55;
+    }
+    const helm = !flying && !s.driving && s.alive && s.emote === 'helm';
     if (helm && !this.launch) {
       this.launch = new Runabout();
       this.root.add(this.launch.root);
@@ -244,6 +263,7 @@ export class RemoteAvatar {
     this.launch?.dispose();
     this.tagTex.dispose();
     (this.tagSprite.material as SpriteMaterial).dispose();
+    this.aircraft?.dispose();
     this.car?.dispose();
   }
 }

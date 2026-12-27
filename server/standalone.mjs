@@ -7,7 +7,7 @@
  *   npm run build
  *   npm run server
  */
-import { playerState, visualShot } from './playerState.mjs';
+import { playerState, visualShot, streetDistance } from './playerState.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -123,7 +123,6 @@ function decodeFrames(buf) {
   return { frames, rest: offset === 0 ? buf : buf.subarray(offset) };
 }
 
-const dist2D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const sanitizeRoom = (r) => String(r || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12) || 'VICE01';
 const sanitizeName = (n) => String(n || '').trim().replace(/[\r\n\t]/g, ' ').slice(0, 16) || `玩家${Math.floor(100 + Math.random() * 900)}`;
 
@@ -256,7 +255,7 @@ function handleMsg(sock, send, msg) {
     const next = playerState(peer.state, msg.state, sanitizeName);
     if (!next) return;
     const ev = room.event;
-    if (ev?.mode === 'hot_property' && ev.holderId === peer.id && next.interior && !peer.state.interior) {
+    if (ev?.mode === 'hot_property' && ev.holderId === peer.id && (next.interior || next.aircraft) && !peer.state.interior && !peer.state.aircraft) {
       ev.itemPos = { x: peer.state.x, y: peer.state.y, z: peer.state.z };
       ev.holderId = null;
     }
@@ -329,7 +328,7 @@ function handleMsg(sock, send, msg) {
     const ev = room.event;
     if (!peer.state.interior && ev && ev.mode === 'checkpoints') {
       const exp = ev.playerProgress[peer.id] || 0;
-      if (msg.index === exp && exp < ev.checkpoints.length && dist2D(peer.state, ev.checkpoints[exp]) <= 16) {
+      if (msg.index === exp && exp < ev.checkpoints.length && streetDistance(peer.state, ev.checkpoints[exp]) <= 16) {
         ev.playerProgress[peer.id] = exp + 1;
         ev.scores[peer.id] = (ev.scores[peer.id] || 0) + 100;
         peer.state.score += 100;
@@ -339,7 +338,7 @@ function handleMsg(sock, send, msg) {
     }
   } else if (msg.type === 'pickup_briefcase') {
     const ev = room.event;
-    if (ev && ev.mode === 'hot_property' && ev.holderId === null && !peer.state.interior && peer.state.alive && dist2D(peer.state, ev.itemPos) <= 8) {
+    if (ev && ev.mode === 'hot_property' && ev.holderId === null && !peer.state.interior && peer.state.alive && streetDistance(peer.state, ev.itemPos) <= 8) {
       ev.holderId = peer.id;
       chat(room, peer.id, '活动', `${peer.state.name} 抢到了黄金公文包！`, 'event');
     }
@@ -354,7 +353,7 @@ setInterval(() => {
     const ev = room.event;
     if (ev) {
       if (ev.mode === 'koth') {
-        const inside = Array.from(room.peers.values()).filter((p) => !p.state.interior && p.state.alive && dist2D(p.state, ev.zonePos) <= ev.zoneRadius);
+        const inside = Array.from(room.peers.values()).filter((p) => streetDistance(p.state, ev.zonePos) <= ev.zoneRadius);
         if (inside.length === 1) {
           ev.holderId = inside[0].id;
           ev.scores[inside[0].id] = (ev.scores[inside[0].id] || 0) + 10 * dt;
@@ -373,7 +372,7 @@ setInterval(() => {
           }
         } else {
           for (const p of room.peers.values()) {
-            if (!p.state.interior && p.state.alive && dist2D(p.state, ev.itemPos) <= 4.5) {
+            if (streetDistance(p.state, ev.itemPos) <= 4.5) {
               ev.holderId = p.id;
               break;
             }

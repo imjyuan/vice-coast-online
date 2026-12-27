@@ -1,7 +1,7 @@
 import './coast-address.css';
 import { assetUrl } from '../../gfx/assetUrl';
 import type { Game } from '../../core/Game';
-import { cameraStops, outings, HARBOUR_TRIP, type Destination } from './Destinations';
+import { cameraStops, outings, HARBOUR_TRIP, HELI_TRIP, PLANE_TRIP, type Destination } from './Destinations';
 import { COMMISSIONS, FILM_BONUS, PHOTO_FEE } from './PhotoTour';
 import { PRINT_NAMES } from '../../world/interiors/RoomArt';
 import { Activity, type Challenge } from './Activities';
@@ -171,6 +171,8 @@ export class CoastPanel {
     if (this.page === 'guide' && dx) { this.guide(this.tab + dx); return; }
     if (this.page === 'guide' && key('KeyX')) { this.guide(this.tab === CAMERA ? 0 : CAMERA); return; }
     if (this.page === 'guide' && (key('PageUp') || key('PageDown'))) { this.step(key('PageDown') ? 7 : -7); return; }
+    if (this.page === 'guide' && key('KeyY')) { this.route(HELI_TRIP); return; }
+    if (this.page === 'guide' && key('KeyN')) { this.route(PLANE_TRIP); return; }
     if (this.page === 'guide' && key('KeyB')) { this.route(HARBOUR_TRIP); return; }
     if (this.page === 'guide' && key('KeyL')) { openLog(this.game, this, this.book); return; }
     if (this.page === 'guide' && key('KeyC')) { this.album(); return; }
@@ -377,7 +379,7 @@ export class CoastPanel {
         this.text(dest ? 'F   继续派送到 ' + dest.name : 'C   查看明信片册', 36, 483, 15, red, 277, false, true);
         this.text('L   末班船  ' + book.log + ' / 4', 331, 483, 15, teal, 149, false, true);
         this.text((this.nearby.length ? this.selected + 1 : 0) + '  /  ' + this.nearby.length, 568, 483, 14, ink, 140, true);
-        foot = 'A D 分类    W S 选择    E 导航    B 码头    X 摄影    J 收起';
+        foot = 'A D 分类  W S 选择  E 导航  Y 直升机  N 飞机  B 码头  J 收起';
       }
     } else if (this.page === 'album') {
       const i = this.selected, has = book.prints.has(i);

@@ -48,6 +48,17 @@ await withGame(async (page, errors) => {
   const rows = page.locator('.map-place');
   await field.waitFor();
   assert.equal(await rows.count(),await page.evaluate(() => window.__game.world.city.places.length));
+  for (const [term,ids] of [
+    ['北湾机场',['helipad','plane']],['飞行器',['helipad','plane']],['水上飞机',['plane']],
+    ['枪械店',['gunstore']],['火箭炮',['gunstore']],['榴弹',['gunstore']],['武器店',['gunstore']],
+  ]) {
+    await field.fill(term);
+    assert.deepEqual(await rows.evaluateAll(rs => rs.map(r => r.dataset.address).sort()),ids,term);
+  }
+  await page.locator('.map-shortcuts button').filter({hasText:'空港'}).click();
+  assert.equal(await rows.count(),2);
+  await page.locator('.map-shortcuts button').filter({hasText:'武器'}).click();
+  assert.equal(await rows.first().getAttribute('data-address'),'gunstore');
   await field.fill('台球');
   assert.equal(await rows.count(),140);
   const door = await rows.first().getAttribute('data-address');

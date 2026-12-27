@@ -35,6 +35,7 @@ export class RobberySystem implements GameSystem, IRobberyPeer {
   private readonly unsubs: Array<() => void> = [];
   /** Store id whose robbery still needs reporting when the player walks out. */
   private pendingCrime: StoreRuntime | null = null;
+  private loudExit = false;
 
   constructor(private readonly game: Game) {}
 
@@ -90,11 +91,11 @@ export class RobberySystem implements GameSystem, IRobberyPeer {
       this.complete(a);
       return;
     }
-    this.game.ui?.progressBar.show('Filling bag', a.clock.fraction);
+    this.game.ui?.progressBar.show('正在装现金', a.clock.fraction);
     a.lineTimer -= dt;
     if (a.lineTimer <= 0) {
       a.lineTimer = 4 + this.rng.range(0, 3);
-      this.game.events.emit('notification', { text: `Clerk: ${this.rng.pick(C.clerkLines)}`, kind: 'info' });
+      this.game.events.emit('notification', { text: `店员说“${this.rng.pick(C.clerkLines)}”`, kind: 'info' });
     }
   }
 
@@ -126,10 +127,11 @@ export class RobberySystem implements GameSystem, IRobberyPeer {
       lineTimer: 1.5,
     };
     this.pendingCrime = store;
+    this.loudExit = false;
     this.aimTime = 0;
     this.game.audio.play('register.open');
     this.game.audio.play('robbery.bagfill.loop');
-    this.game.ui?.progressBar.show('Filling bag', 0);
+    this.game.ui?.progressBar.show('正在装现金', 0);
     this.game.events.emit('robbery:started', { storeId });
     return true;
   }
@@ -138,7 +140,14 @@ export class RobberySystem implements GameSystem, IRobberyPeer {
     const shops = this.shops;
     const store = shops?.activeStore();
     if (!shops || !store || !store.def.registerCash || store.clerk !== ped) return;
-    if (this.active?.completed) return;
+    if (store.interior.armory?.unlocked) return;
+    if (store.def.kind === 'gun') {
+      store.interior.armory?.unlock();
+      this.game.events.emit('notification', { text: '货架已解锁 · 沿两侧拿枪和弹药，柜台前拿防弹衣', kind: 'info' });
+    }
+    // A completed hold-up already paid the register. The gun displays are
+    // independent of the till, including during that same visit.
+    if (this.active?.completed || store.isClosed(this.game.time.day)) return;
 
     // Killing the shopkeeper immediately bursts open the cash register (and gun racks in a gun store)!
     const range = store.def.registerCash;
@@ -146,16 +155,8 @@ export class RobberySystem implements GameSystem, IRobberyPeer {
     const amount = store.def.kind === 'gun' ? baseAmount + 1200 : baseAmount;
     shops.worldPoint(store.layout.register, this.tmp);
     if (store.def.kind === 'gun') {
-      // Spawn cash & display guns right on the customer side of the glass case so the player can grab them easily.
+      // The register drops cash in the aisle. Gear stays on the illuminated displays.
       this.game.pickups?.spawn('cash', { x: this.tmp.x - 1.8, y: this.tmp.y, z: this.tmp.z + 1.65 }, amount);
-      const lootGuns: Array<['smg' | 'shotgun' | 'rifle', number, number]> = [
-        ['smg', -3.0, 45],
-        ['shotgun', -1.8, 16],
-        ['rifle', -0.6, 60],
-      ];
-      for (const [wid, dx, ammo] of lootGuns) {
-        this.game.pickups?.spawn('weapon', { x: this.tmp.x + dx, y: this.tmp.y, z: this.tmp.z + 2.2 }, ammo, wid);
-      }
     } else {
       this.game.pickups?.spawn('cash', this.tmp, amount);
     }
@@ -163,12 +164,13 @@ export class RobberySystem implements GameSystem, IRobberyPeer {
     shops.closeStore(store.def.id);
     this.game.ui?.progressBar.hide();
     this.active = null;
+    this.loudExit = true;
     this.pendingCrime = store;
     this.game.audio.play('register.cash');
     this.game.audio.play('robbery.complete');
     const msg =
       store.def.kind === 'gun'
-        ? `已击杀枪店老板！洗劫收银台 $${amount.toLocaleString('en-US')} 并爆出展示枪械！`
+        ? `收银台现金 $${amount.toLocaleString('en-US')} · 到柜台前领取`
         : `已击杀店员！洗劫收银台 $${amount.toLocaleString('en-US')}，快撤离！`;
     this.game.events.emit('notification', { text: msg, kind: 'money' });
     this.game.events.emit('robbery:completed', { storeId: store.def.id, amount });
@@ -179,7 +181,7 @@ export class RobberySystem implements GameSystem, IRobberyPeer {
     if (!a) return;
     a.loud = true;
     if (!a.completed && a.clock.onShot()) {
-      this.game.events.emit('notification', { text: 'Clerk: "Okay! Okay! Faster!"', kind: 'warning' });
+      this.game.events.emit('notification', { text: '店员说“别开枪！我这就快点！”', kind: 'warning' });
     }
   }
 
@@ -190,14 +192,14 @@ export class RobberySystem implements GameSystem, IRobberyPeer {
     const shops = this.shops;
     if (shops) {
       shops.worldPoint(a.store.layout.register, this.tmp);
-      // Cash pickups snap to the ground under them; the register sits on the counter, so drop it at counter height.
+      if (a.store.def.kind === 'gun') this.tmp.set(this.tmp.x - 1.8, this.tmp.y, this.tmp.z + 1.65);
       this.game.pickups?.spawn('cash', this.tmp, amount);
       shops.closeStore(a.store.def.id);
     }
     this.game.ui?.progressBar.hide();
     this.game.audio.play('register.cash');
     this.game.audio.play('robbery.complete');
-    this.game.events.emit('notification', { text: `Bag's full: $${amount.toLocaleString('en-US')}. Grab it and go.`, kind: 'money' });
+    this.game.events.emit('notification', { text: `现金已装好 · $${amount.toLocaleString('en-US')}，到收银台领取`, kind: 'money' });
     this.game.events.emit('robbery:completed', { storeId: a.store.def.id, amount });
   }
 
@@ -218,15 +220,17 @@ export class RobberySystem implements GameSystem, IRobberyPeer {
       type: 'rob_store',
       position: { x: p.x, y: p.y, z: p.z },
       actor: 'player',
-      loud: a?.loud ?? false,
+      loud: this.loudExit || a?.loud === true,
     });
   }
 
   private abort(): void {
-    if (!this.active) return;
+    if (!this.active && !this.pendingCrime) return;
     this.game.ui?.progressBar.hide();
     this.active = null;
     this.pendingCrime = null;
+    this.loudExit = false;
+    this.aimingAt = null;
     this.aimTime = 0;
   }
 

@@ -1,4 +1,4 @@
-import type { WeaponId } from '../../core/peers';
+import { isWeaponId } from '../../data/weapons';
 import { dispatchTier } from '../../data/police';
 import type { PoliceSystem } from './index';
 
@@ -60,8 +60,4 @@ export function policeDebugActions(sys: PoliceSystem): Record<string, (...args: 
     /** Removes every police unit immediately. */
     clear: (): void => sys.despawnAll(),
   };
-}
-
-function isWeaponId(v: string): v is WeaponId {
-  return v === 'fists' || v === 'pistol' || v === 'smg' || v === 'shotgun' || v === 'rifle' || v === 'sniper';
 }

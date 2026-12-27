@@ -16,6 +16,18 @@ describe('Port Mirador', () => {
     expect(afloat(942.18, 220, -Math.PI / 2)).toBe(false);
   });
 
+  it('keeps boats out of the air station without closing the adjacent channel', () => {
+    expect(afloat(951, -234, 0)).toBe(false);
+    expect(afloat(965.4, -229.62, Math.PI / 2)).toBe(false);
+    expect(afloat(965.4, -222, Math.PI / 2)).toBe(true);
+    expect(afloat(978, -234, 0)).toBe(true);
+    const boat = new Regatta(false);
+    Object.assign(boat, { x: 965.4, z: -220, speed: 21, heading: Math.PI });
+    boat.update(.46, 1, 0);
+    expect(boat.impact).toBeGreaterThan(0);
+    expect(boat.z).toBeGreaterThan(-225.3);
+  });
+
   it('keeps a forward or reversing launch from tunnelling through the pier during a long frame', () => {
     for (const dir of [1, -1]) {
       const boat = new Regatta(false);

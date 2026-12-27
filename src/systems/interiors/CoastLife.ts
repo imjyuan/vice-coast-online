@@ -1,4 +1,5 @@
 import type { Game } from '../../core/Game';
+import type { ShopSystem } from '../shops';
 import type { V3 } from '../../core/entities';
 import { FURNITURE } from '../../world/interiors/Apartment';
 import { COMMISSIONS, nearbyPhoto } from './PhotoTour';
@@ -20,6 +21,7 @@ import { StreetTalk } from './StreetTalk';
 import { PilotLog, RESCUE_RADIO } from './PilotLog';
 import { Treadmill } from './Treadmill';
 import { HARBOUR_TRIP } from './Destinations';
+import { Flight } from '../flight/Flight';
 import { Boating } from './Boating';
 import { BeachMatch } from './BeachMatch';
 import { Journal, metres } from './Journal';
@@ -55,6 +57,7 @@ export class CoastLife implements Host {
   readonly finder: Viewfinder;
   readonly panel: CoastPanel;
   readonly boating: Boating;
+  readonly flight: Flight;
   readonly volley: BeachMatch;
   readonly treadmill: Treadmill;
   readonly kitchen: Kitchen;
@@ -79,6 +82,7 @@ export class CoastLife implements Host {
     this.kitchen = new Kitchen(game, this.panel, this.journal);
     this.treadmill = new Treadmill(game, this.panel, this.journal);
     this.watch = new BeaconWatch(game,this.panel,this.journal);
+    this.flight = new Flight(game, this.journal);
     this.boating = new Boating(game, this.panel, this.journal);
     this.volley = new BeachMatch(game, this.panel, this.journal);
   }
@@ -87,6 +91,7 @@ export class CoastLife implements Host {
 
   init(): void {
     this.boating.init();
+    this.flight.init();
     this.volley.init();
     for (const p of this.places) {
       if (!p.interiorId || p.venue === 'original') continue;
@@ -94,6 +99,7 @@ export class CoastLife implements Host {
       for (const floor of directory(p)) this.framework.register(addressInterior(p, this, floor));
     }
     this.game.events.on('interior:entered', ({ id }) => {
+      this.flight.close();
       this.boating.close();
       this.volley.close();
       this.streetTalk.clear();
@@ -451,6 +457,7 @@ export class CoastLife implements Host {
    * the exact transforms of its rendered model, including relocated props. */
   street(pos: V3, prompt: (text: string | null) => void): boolean {
     const game = this.game, input = game.input;
+    if (this.flight.offer(pos, prompt)) return true;
     if (this.watch.offer(pos,prompt)) return true;
     if (pos.x > 946 && this.boating.offer(pos, prompt, (p, yaw) => this.sitAt(p, yaw, .146))) return true;
     if (this.volley.offer(pos, prompt)) return true;
@@ -625,6 +632,13 @@ export class CoastLife implements Host {
       this.lastActor = actor;
       actor.dress(b.outfits[game.state.activeCharacter]);
     }
+    const airborne = this.flight.active;
+    this.flight.update(dt);
+    if (airborne) {
+      prompt(null);
+      panel.strip('');
+      return true;
+    }
     if (this.watch.active) {
       prompt(null);
       panel.strip('');
@@ -712,6 +726,12 @@ export class CoastLife implements Host {
         else if (address && metres(address.door, pos) < 16) header = address.name + '    ·    进门按 I 前往 ' + goal;
       }
     }
+    if (!header && !game.state.interior && pos.y < 3.2 && pos.x > 883 && pos.x < 972 && Math.abs(pos.z + 238) < 16) {
+      header = '北湾空港    /    H 停机坪 · 直升机      栈桥尽头 · 水上飞机';
+    }
+    if (game.state.interior === 'gunstore') {
+      header = game.systems.get<ShopSystem>('shops')?.activeStore()?.interior.armory?.guide || header;
+    }
     panel.strip(header);
     if (panel.active) {
       prompt(null);
@@ -780,6 +800,7 @@ export class CoastLife implements Host {
     this.kitchen.close();
     this.treadmill.close();
     this.boating.close();
+    this.flight.reset();
     this.volley.close();
     this.finder.close();
     this.stand();
@@ -792,6 +813,7 @@ export class CoastLife implements Host {
 
   dispose(): void {
     this.watch.dispose();
+    this.flight.dispose();
     this.boating.dispose();
     this.billiards.dispose();
     this.kitchen.dispose();

@@ -32,6 +32,24 @@ async function parseModel(url: string) {
   return gltf;
 }
 
+describe('Blender aircraft', () => {
+  it('loads articulated rotor, propeller, cabin, wings, windsock and cockpit meshes', async () => {
+    const { scene } = await parseModel('./models/zephyr.glb');
+    const parts = ['Salina','SalinaMain','SalinaTail','Kestrel','KestrelProp','Sunline','WindSleeve','SalinaDeck','KestrelDeck'];
+    for (const name of parts) {
+      const mesh = scene.getObjectByName(name) as Mesh;
+      expect(mesh?.isMesh, name).toBe(true);
+      expect(mesh.geometry.getAttribute('color').count, name).toBe(mesh.geometry.getAttribute('position').count);
+      expect(mesh.geometry.getAttribute('position').count, name).toBeGreaterThan(30);
+    }
+    const width = (name: string) => new Box3().setFromObject(scene.getObjectByName(name)!).getSize(new Vector3()).x;
+    expect(width('Sunline')).toBeGreaterThan(22);
+    expect(width('Kestrel')).toBeGreaterThan(12);
+    expect(scene.getObjectByName('SalinaMain')!.position.y).toBeGreaterThan(2.4);
+    expect(scene.getObjectByName('KestrelProp')!.position.z).toBeGreaterThan(2.5);
+  });
+});
+
 describe('Blender cast', () => {
   it('binds every authored action to each independent rig and keeps feet near the origin', async () => {
     const banks = { mira: await parseModel(CAST_PATHS.mira), sol: await parseModel(CAST_PATHS.sol) };
@@ -141,7 +159,7 @@ describe('model startup', () => {
     await expect(preloadModels()).rejects.toThrow('motion library: sol');
   });
 
-  it('fits the same five props to both armatures and keeps the supporting wrist and shoulder attached', async () => {
+  it('fits all eight props to both armatures and keeps the supporting wrist and shoulder attached', async () => {
     vi.stubGlobal('window', {});
     const empty = await new GLTFLoader().parseAsync('{"asset":{"version":"2.0"},"scenes":[{}]}', '');
     vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockImplementation(async url =>
@@ -158,7 +176,7 @@ describe('model startup', () => {
       parent.rotation.y = -.72;
       const at = (name: string) => actor.root.getObjectByName(name)!.getWorldPosition(new Vector3());
       const aim = new Vector3(.51, .14, .77).normalize();
-      for (const weapon of ['pistol', 'smg', 'rifle', 'sniper', 'shotgun']) {
+      for (const weapon of ['pistol', 'smg', 'rifle', 'sniper', 'shotgun', 'rocket', 'grenade', 'revolver']) {
         const label = id + '/' + weapon;
         actor.hold(weapon);
         const tip = actor.root.getObjectByName(weapon + '_Tip')!;
@@ -169,7 +187,7 @@ describe('model startup', () => {
           expect(tip.getWorldDirection(new Vector3()).dot(aim), label).toBeGreaterThan(.999);
           expect(at('RightHand').distanceTo(grip), label).toBeLessThan(.103);
           expect(at('LeftHand').distanceTo(at(weapon + '_Support')), label).toBeLessThan(.097);
-          if (weapon !== 'pistol') expect(at('RightArm').distanceTo(at(weapon + '_Brace')), label).toBeLessThan(.18);
+          if (weapon !== 'pistol' && weapon !== 'revolver') expect(at('RightArm').distanceTo(at(weapon + '_Brace')), label).toBeLessThan(.18);
         }
         actor.fire(weapon, aim);
         actor.update(.04);
@@ -179,6 +197,13 @@ describe('model startup', () => {
         actor.update(.6);
         actor.update(.01);
         expect(tip.getWorldDirection(new Vector3()).dot(aim), label).toBeGreaterThan(.999);
+        for (const pitch of [.86,1.43,1.535]) {
+          const sky = new Vector3(0, Math.sin(pitch), Math.cos(pitch));
+          actor.play('aim', true, sky);
+          actor.update(.31);
+          expect(tip.getWorldDirection(new Vector3()).dot(sky), label + ' elevated').toBeGreaterThan(.998);
+          expect(at('RightHand').distanceTo(tip.parent!.getWorldPosition(new Vector3())), label + ' elevated grip').toBeLessThan(.135);
+        }
       }
       actor.dress(2);
       actor.hold(null);

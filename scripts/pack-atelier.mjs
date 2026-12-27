@@ -64,7 +64,7 @@ function pack(file) {
 }
 
 const base = new URL('../public/models/', import.meta.url);
-const files = ['atelier/coast-kit.glb', ...readdirSync(base).filter(name => /^gun_.*\.glb$/.test(name)),
+const files = ['atelier/coast-kit.glb', 'zephyr.glb', ...readdirSync(base).filter(name => /^gun_.*\.glb$/.test(name)),
   ...readdirSync(new URL('cast/', base))
   .filter(name => name.endsWith('.glb')).map(name => 'cast/' + name)];
 let saved = 0;

@@ -141,17 +141,38 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     recoil: 0.05,
     sounds: { fire: 'weapon.sniper.fire', reload: 'weapon.sniper.reload', empty: 'weapon.sniper.empty' },
   },
+  rocket: {
+    id: 'rocket', slot: 7, name: 'Marlin', label: 'RKT',
+    damage: 425, rpm: 36, magazine: 1, range: 340, spreadDeg: 0,
+    price: 8500, ammoPrice: 380, reloadSeconds: 2.35, pellets: 1,
+    automatic: false, recoil: .072,
+    sounds: { fire: 'weapon.rpg.fire', reload: 'weapon.rpg.reload', empty: 'weapon.dryfire' },
+  },
+  grenade: {
+    id: 'grenade', slot: 8, name: 'Coral Drum', label: 'GL',
+    damage: 230, rpm: 92, magazine: 4, range: 76, spreadDeg: 0,
+    price: 6400, ammoPrice: 440, reloadSeconds: 2.5, pellets: 1,
+    automatic: false, recoil: .055,
+    sounds: { fire: 'weapon.grenade.fire', reload: 'weapon.grenade.reload', empty: 'weapon.dryfire' },
+  },
+  revolver: {
+    id: 'revolver', slot: 9, name: 'Bay Six', label: 'REV',
+    damage: 79, rpm: 158, magazine: 6, range: 89, spreadDeg: .65,
+    price: 2100, ammoPrice: 75, reloadSeconds: 2.08, pellets: 1,
+    automatic: false, recoil: .044,
+    sounds: { fire: 'weapon.revolver.fire', reload: 'weapon.revolver.reload', empty: 'weapon.pistol.empty' },
+  },
 };
 
-/** Wheel slots 1–6 in order. */
-export const WEAPON_ORDER: WeaponId[] = ['fists', 'pistol', 'smg', 'shotgun', 'rifle', 'sniper'];
+/** Wheel slots 1–9 in order. */
+export const WEAPON_ORDER: WeaponId[] = ['fists', 'pistol', 'smg', 'shotgun', 'rifle', 'sniper', 'rocket', 'grenade', 'revolver'];
 
 export function isWeaponId(id: string): id is WeaponId {
   return Object.prototype.hasOwnProperty.call(WEAPONS, id);
 }
 
 /** Weapons the driver can fire out of a car window. */
-export const VEHICLE_WEAPONS: ReadonlySet<WeaponId> = new Set<WeaponId>(['pistol', 'smg']);
+export const VEHICLE_WEAPONS: ReadonlySet<WeaponId> = new Set<WeaponId>(['pistol', 'smg', 'revolver']);
 
 /** Seconds between shots for a weapon (Infinity for melee, which has its own combo timing). */
 export function shotInterval(def: WeaponDef): number {

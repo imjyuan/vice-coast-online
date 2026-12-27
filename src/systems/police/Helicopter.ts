@@ -1,21 +1,13 @@
 import RAPIER, { type Collider, type RigidBody } from '@dimforge/rapier3d-compat';
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Object3D, SpotLight, Vector3 } from 'three';
+import { Group, Object3D, SpotLight, Vector3 } from 'three';
 import { allocEntityId, type DamageInfo, type Entity, type IDamageable } from '../../core/entities';
 import type { LoopHandle } from '../audio/api';
 import { Groups } from '../../physics/Physics';
+import { Aircraft } from '../../gfx/Aircraft';
 import { PoliceConfig } from './config';
 import { aimAtPlayer, type PoliceContext } from './context';
 
 const H = PoliceConfig.helicopter;
-const bodyMat = new MeshStandardMaterial({ color: 0x1b2a44, roughness: 0.55, metalness: 0.35 });
-const trimMat = new MeshStandardMaterial({ color: 0xe8e8ee, roughness: 0.6 });
-const rotorMat = new MeshStandardMaterial({ color: 0x222222, roughness: 0.9, transparent: true, opacity: 0.55 });
-const bodyGeo = new BoxGeometry(2.2, 1.6, 4.2);
-const tailGeo = new BoxGeometry(0.5, 0.5, 4.5);
-const finGeo = new BoxGeometry(0.15, 1.2, 0.9);
-const rotorGeo = new BoxGeometry(11, 0.06, 0.5);
-const tailRotorGeo = new BoxGeometry(0.06, 1.6, 0.25);
-const skidGeo = new BoxGeometry(0.12, 0.12, 3);
 const tmp = new Vector3();
 const dir = new Vector3();
 
@@ -36,8 +28,7 @@ export class Helicopter implements Entity, IDamageable {
   leaveTime = 0;
   private readonly body: RigidBody;
   private readonly collider: Collider;
-  private readonly rotor: Mesh;
-  private readonly tailRotor: Mesh;
+  private readonly aircraft: Aircraft;
   private readonly light: SpotLight;
   private readonly lightTarget = new Object3D();
   private readonly velocity = new Vector3();
@@ -60,24 +51,13 @@ export class Helicopter implements Entity, IDamageable {
 
     const g = new Group();
     g.name = 'helicopter';
-    const hull = new Mesh(bodyGeo, bodyMat);
-    hull.castShadow = true;
-    const tail = new Mesh(tailGeo, bodyMat);
-    tail.position.set(0, 0.3, -4.1);
-    const fin = new Mesh(finGeo, trimMat);
-    fin.position.set(0, 1.0, -6.0);
-    this.rotor = new Mesh(rotorGeo, rotorMat);
-    this.rotor.position.set(0, 1.1, 0);
-    this.tailRotor = new Mesh(tailRotorGeo, rotorMat);
-    this.tailRotor.position.set(0.3, 1.0, -6.2);
-    const skidL = new Mesh(skidGeo, trimMat);
-    skidL.position.set(-0.8, -1.0, 0);
-    const skidR = new Mesh(skidGeo, trimMat);
-    skidR.position.set(0.8, -1.0, 0);
+    this.aircraft = new Aircraft('patrol');
+    this.aircraft.root.position.y = -1.46;
+    g.add(this.aircraft.root);
     this.light = new SpotLight(0xfff4d6, 0, 140, H.spotlightAngle, 0.45, 1);
-    this.light.position.set(0, -0.9, 1.2);
+    this.light.position.set(0, -.893, 2.24);
     this.light.target = this.lightTarget;
-    g.add(hull, tail, fin, this.rotor, this.tailRotor, skidL, skidR, this.light);
+    g.add(this.light);
     g.position.copy(spawn);
     this.object3d = g;
     game.worldRoot.add(g, this.lightTarget);
@@ -115,8 +95,9 @@ export class Helicopter implements Entity, IDamageable {
       this.light.intensity = night && this.hasLos ? H.spotlightIntensity : 0;
       this.lightTarget.position.set(p.x, p.y + 1, p.z);
     }
-    this.rotor.rotation.y += H.rotorSpeed * dt;
-    this.tailRotor.rotation.x += H.rotorSpeed * 1.4 * dt;
+    this.aircraft.animate(ctx.game.time.elapsed, dt, H.rotorSpeed / 26, this.position.distanceTo(ctx.game.viewCamera.position));
+    this.aircraft.root.rotation.x = Math.min(.127, this.velocity.length() * .006);
+    this.aircraft.root.rotation.z = this.leaving ? 0 : .094;
     this.syncPose();
   }
 
@@ -163,7 +144,7 @@ export class Helicopter implements Entity, IDamageable {
     this.position.addScaledVector(this.velocity, dt * 0.6);
     this.heading += dt * 2.5;
     this.object3d.rotation.z += dt * 0.8;
-    this.rotor.rotation.y += H.rotorSpeed * 0.5 * dt;
+    this.aircraft.animate(this.ctx.game.time.elapsed, dt, .49);
     this.light.intensity = 0;
     const ground = this.ctx.game.physics.groundHeightAt(this.position.x, this.position.z, this.position.y + 2, 60);
     if ((ground !== null && this.position.y <= ground + 1) || this.crashTime > H.crashSeconds) this.explodeNow();
@@ -189,6 +170,7 @@ export class Helicopter implements Entity, IDamageable {
     this.object3d.position.copy(this.position);
     this.object3d.rotation.y = this.heading;
     this.body.setNextKinematicTranslation(this.position);
+    this.body.setNextKinematicRotation(this.object3d.quaternion);
     if (this.loop) this.ctx.game.audio.setLoopParams(this.loop, { position: this.position });
   }
 
@@ -220,6 +202,7 @@ export class Helicopter implements Entity, IDamageable {
     game.worldRoot.remove(this.object3d, this.lightTarget);
     game.physics.removeCollider(this.collider);
     game.physics.removeBody(this.body);
+    this.aircraft.dispose();
     this.light.dispose();
   }
 }

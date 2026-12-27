@@ -75,7 +75,7 @@ function alignBone(bind: Vector3, target: Vector3, parent: Quaternion, bone: Obj
   bone.quaternion.copy(parent).invert().multiply(orient);
 }
 
-const kicks: Record<string, number> = { pistol: .105, smg: .051, rifle: .062, shotgun: .128, sniper: .092 };
+const kicks: Record<string, number> = { pistol: .105, smg: .051, rifle: .062, shotgun: .128, sniper: .092, revolver: .148, grenade: .09, rocket: .063 };
 
 /** Aim, two-hand carry and a short spring-like recoil on top of the Blender
  * stride. The same physical tip drives the flash and all pellet trails. */
@@ -160,7 +160,7 @@ export class WeaponPose {
       this.root.parent.getWorldQuaternion(parentSpace);
       localAim.copy(aim).applyQuaternion(parentSpace.invert());
       turn = Math.atan2(localAim.x, localAim.z);
-      pitch = MathUtils.clamp(Math.atan2(localAim.y, Math.hypot(localAim.x, localAim.z)), -1.1, .97);
+      pitch = MathUtils.clamp(Math.atan2(localAim.y, Math.hypot(localAim.x, localAim.z)), -1.1, 1.535);
     }
     this.root.rotation.y = up ? turn : MathUtils.damp(this.root.rotation.y, 0, 15, dt);
     const t = this.shotAge / .044;
@@ -174,7 +174,7 @@ export class WeaponPose {
       this.hips.quaternion.premultiply(parentSpace.setFromAxisAngle(upAxis, this.stepAngle));
       this.spine.quaternion.copy(this.hips.quaternion).invert().multiply(orient);
     }
-    this.neck.rotateX(-pitch * .57 * this.raised + (.082 - .042 * kick) * this.raised);
+    this.neck.rotateX(-Math.min(pitch, 1.21) * .57 * this.raised + (.082 - .042 * kick) * this.raised);
     if (this.brace) this.neck.rotateZ(.129 * this.raised);
     const gun = this.gun;
     this.right.sample(this.torso);
@@ -185,14 +185,16 @@ export class WeaponPose {
     const s = this.size;
     if (this.brace) {
       gun.position.copy(this.right.shoulder);
-      gun.position.x += this.compact ? .066 : .101;
-      gun.position.y += .069 - .132 * low;
+      gun.position.x += (this.compact ? .066 : .101) - .113 * MathUtils.smoothstep(lift, .47, 1.42);
+      if (this.id === 'rocket') gun.position.x -= .107;
+      gun.position.y += (this.id === 'rocket' ? .115 : .069) - .132 * low;
       gun.position.z += .094 - kick * .025;
       gun.position.sub(axis.copy(this.brace).multiplyScalar(s).applyQuaternion(gun.quaternion));
     } else {
       gun.position.lerpVectors(this.right.shoulder, this.left.shoulder, .46);
       axis.set(0, .1 - low * .124, (this.compact ? .442 : .527) - low * .144 - kick * .038);
       gun.position.add(axis.applyQuaternion(gun.quaternion));
+      gun.position.z += .223 * MathUtils.smoothstep(lift, .83, 1.55);
     }
 
     const palmDepth = this.compact ? .047 : .078;

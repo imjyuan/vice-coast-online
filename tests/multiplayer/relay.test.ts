@@ -227,6 +227,56 @@ describe('interior relay rules', () => {
     return { rm, a, b, aid: one.id, bid: two.id, place, snapshot };
   }
 
+  it('syncs flight pose without mixing it with boats, cars, weapons or interior travel', () => {
+    const {a,place,snapshot} = fixture();
+    const airborne = { aircraft:'seaplane', y:66, alive:true, bank:1.35, nose:-.8, weaponId:'rocket',
+      emote:'helm', aimPitch:.84, jumping:true };
+    place(a, null, airborne);
+    const state = snapshot().players[0];
+    expect(state).toMatchObject({ aircraft:'seaplane', bank:.72, nose:-.48, weaponId:'fists', emote:null, jumping:false });
+    expect(state.aimPitch).toBeUndefined();
+    for (const change of [{alive:false},{driving:true,vehicleArchetype:'suv'},{swimming:true},{aircraft:'jet'}]) {
+      place(a, null, { ...airborne, ...change });
+      expect(snapshot().players[0].aircraft).toBeUndefined();
+    }
+    place(a, 'bank', airborne);
+    expect(snapshot().players[0].bank).toBeUndefined();
+    place(a, null, {aimPitch:1.9,weaponId:'rocket'});
+    expect(snapshot().players[0].aimPitch).toBeCloseTo(1.535);
+  });
+
+  it('keeps a launch and its delayed burst associated and filters missing ids', () => {
+    const {rm,a,b,aid} = fixture();
+    for (const weaponId of ['rocket','grenade']) {
+      const shot = { type:'shoot', weaponId, origin:{x:1,y:3,z:4}, direction:{x:2,y:0,z:0} } as const;
+      const count = b.inbox.length;
+      for (const shotId of [undefined,0,-1,4.5,Infinity]) rm.handleMessage(a.socket, {...shot,shotId});
+      expect(b.inbox).toHaveLength(count);
+      rm.handleMessage(a.socket, {...shot,shotId:789});
+      expect(b.inbox.at(-1)).toMatchObject({type:'shoot',shooterId:aid,weaponId,shotId:789,direction:{x:1,y:0,z:0}});
+      expect(b.inbox.at(-1)).not.toHaveProperty('burst');
+      rm.handleMessage(a.socket, {...shot,origin:{x:61,y:3,z:4},shotId:789,burst:true});
+      expect(b.inbox.at(-1)).toMatchObject({type:'shoot',weaponId,shotId:789,origin:{x:61,y:3,z:4},burst:true});
+      expect(b.inbox).toHaveLength(count+2);
+    }
+  });
+
+  it('leaves street objectives on the ground when a pilot takes off', () => {
+    const {rm,a,aid,place,snapshot} = fixture();
+    rm.handleMessage(a.socket, {type:'start_event',mode:'hot_property'},11);
+    const pos = a.inbox.find(m => m.type === 'event_started')!.event.zonePos;
+    place(a,null,pos);
+    rm.handleMessage(a.socket,{type:'pickup_briefcase'});
+    expect(snapshot().event?.holderId).toBe(aid);
+    place(a,null,{...pos,aircraft:'helicopter',y:30});
+    rm.handleMessage(a.socket,{type:'pickup_briefcase'});
+    expect(snapshot().event).toMatchObject({holderId:null,itemPos:pos});
+    place(a,null,{...pos,aircraft:'helicopter'});
+    expect(snapshot().event?.holderId).toBeNull();
+    place(a,null,{...pos,y:35});
+    expect(snapshot().event?.holderId).toBeNull();
+  });
+
   it('relays aim and the first impact, with a bounded legacy fallback', () => {
     const { rm, a, b, place, snapshot } = fixture();
     place(a, null, { aimPitch: .32, weaponId: 'rifle', alive: true });

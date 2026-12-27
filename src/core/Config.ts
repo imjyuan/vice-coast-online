@@ -113,7 +113,7 @@ export const Config = {
       autoCenterRate: 3,
     },
     map: { height: 320 },
-    pitchMin: -0.55,
+    pitchMin: -1.535,
     pitchMax: 1.2,
     mouseSensitivity: 0.0022,
     collisionRadius: 0.3,

@@ -1,5 +1,6 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { atLight, LIGHT_TOP } from '../../world/city/BeaconSite';
+import { FLOATS } from '../../world/city/AirStation';
 import { YACHT } from '../../world/city/Moorings';
 import { Config } from '../../core/Config';
 import type { CameraTarget, V3 } from '../../core/entities';
@@ -35,6 +36,7 @@ export class CameraSystem implements GameSystem {
   private fovKickAmount = 0;
   private mouseIdle = 0;
   private aimBlend = 0;
+  private tracking?: Vector3;
   private prevMode: CameraMode = 'thirdPerson';
   private initialised = false;
 
@@ -127,8 +129,12 @@ export class CameraSystem implements GameSystem {
     const input = this.game.input;
     if (this.mode !== 'cinematic' && this.mode !== 'map' && !input.isBlocked) {
       const dx = input.mouseDeltaX;
-      const dy = input.mouseDeltaY;
-      if (dx !== 0 || dy !== 0) {
+      const tilt = Number(input.isDown('PageDown')) - Number(input.isDown('PageUp'));
+      const dy = input.mouseDeltaY + tilt * dt * 1.52 / C.mouseSensitivity;
+      if (input.wasPressed('Home')) {
+        this.pitch = .15;
+        this.mouseIdle = 0;
+      } else if (dx !== 0 || dy !== 0) {
         this.yaw -= dx * C.mouseSensitivity;
         this.pitch = MathUtils.clamp(this.pitch + dy * C.mouseSensitivity, C.pitchMin, C.pitchMax);
         this.mouseIdle = 0;
@@ -137,6 +143,24 @@ export class CameraSystem implements GameSystem {
       }
     }
 
+    const flight = this.game.interiors?.life.flight;
+    if (input.isDown('KeyY') && !input.isBlocked && !this.game.state.interior && this.target
+      && (this.mode === 'thirdPerson' || this.mode === 'vehicle')) {
+      if (!this.tracking && flight?.traffic) {
+        this.pivot.copy(this.target.position);
+        this.pivot.y += this.mode === 'vehicle' ? 2.5 : 1.55;
+        this.tracking = flight.traffic.nearest(this.pivot);
+      }
+      if (this.tracking) {
+        this.rayDir.copy(this.tracking).sub(this.target.position);
+        const { x, y, z } = this.rayDir;
+        const horizontal = Math.hypot(x,z);
+        // Avoid flipping the orbit over the player's head as a flight
+        // crosses the zenith. The actual sightline still tracks the aircraft.
+        const yaw = lerpAngle(this.yaw, Math.atan2(-x,-z), 1 - Math.exp(-(horizontal < 9 ? 3 : 14)*dt));
+        this.setOrbit(yaw, -Math.atan2(y - 1.4, horizontal));
+      }
+    } else this.tracking = undefined;
     let stiffness = C.thirdPerson.stiffness;
     let targetFov = C.thirdPerson.fov;
     const viewfinder = this.game.interiors?.life.finder;
@@ -146,7 +170,10 @@ export class CameraSystem implements GameSystem {
     const training = this.game.interiors?.life.treadmill;
     const boating = this.game.interiors?.life.boating;
     const watch = this.game.interiors?.life.watch;
-    if (watch?.active && this.mode !== 'cinematic') {
+    if (flight?.active && this.mode !== 'cinematic') {
+      targetFov = flight.frame(this.desiredPos, this.desiredLook);
+      this.initialised = false;
+    } else if (watch?.active && this.mode !== 'cinematic') {
       targetFov = watch.frame(this.desiredPos,this.desiredLook);
       this.initialised = false;
     } else if (boating?.active && this.mode !== 'cinematic') {
@@ -194,6 +221,16 @@ export class CameraSystem implements GameSystem {
         break;
     }
 
+    if (this.tracking) {
+      this.rayDir.copy(this.tracking).sub(this.desiredPos);
+      const distance = Math.max(1, this.rayDir.length());
+      // Maintain a useful apparent wingspan from both the promenade and the far shore.
+      const halfFrame = 26 / Math.min(1, this.three.aspect);
+      targetFov = MathUtils.clamp(MathUtils.radToDeg(2*Math.atan(halfFrame / distance)), 11, 49);
+      this.desiredLook.copy(this.desiredPos).addScaledVector(this.rayDir, 6 / distance);
+      stiffness = 18;
+    }
+
     if (!this.initialised) {
       this.position.copy(this.desiredPos);
       this.lookAt.copy(this.desiredLook);
@@ -201,7 +238,7 @@ export class CameraSystem implements GameSystem {
       this.initialised = true;
     } else {
       const k = 1 - Math.exp(-stiffness * dt);
-      const kLook = 1 - Math.exp(-C.thirdPerson.lookStiffness * dt);
+      const kLook = 1 - Math.exp(-(this.tracking ? 21 : C.thirdPerson.lookStiffness) * dt);
       this.position.lerp(this.desiredPos, k);
       this.lookAt.lerp(this.desiredLook, kLook);
       this.fov += (targetFov - this.fov) * (1 - Math.exp(-8 * dt));
@@ -226,6 +263,7 @@ export class CameraSystem implements GameSystem {
     const cam = this.three;
     cam.position.copy(this.position).add(this.shakeOffset);
     cam.lookAt(this.lookAt);
+    if (flight?.active && this.mode !== 'cinematic' && flight.bankView) cam.rotateZ(flight.bankView);
     const fov = this.fov + this.fovKickAmount;
     if (Math.abs(cam.fov - fov) > 0.01) {
       cam.fov = fov;
@@ -245,6 +283,8 @@ export class CameraSystem implements GameSystem {
     // On foot and in water, the stick is relative to the camera. Following
     // the old velocity here feeds yaw back into the controls during a turn.
     const stair = this.mode === 'thirdPerson' && atLight(t.position,5.69) && t.position.y < LIGHT_TOP-.34;
+    const underWing = this.mode === 'thirdPerson' && Math.abs(t.position.x - FLOATS.x) < 2.47
+      && Math.abs(t.position.z - FLOATS.z) < 6.9 && t.position.y < 1.52;
     const onDeck = Math.abs(t.position.z - YACHT.z) < 3.36 && Math.abs(t.position.x - YACHT.x) < 9.1 && t.position.y < 2.9;
     const chair = this.mode === 'thirdPerson' && this.game.systems.has('player') ? this.game.player.entity.chair : null;
     if (chair) {
@@ -253,6 +293,7 @@ export class CameraSystem implements GameSystem {
     } else {
       const indoor = this.mode === 'thirdPerson' && (this.game.state.interior || onDeck);
       if (onDeck) distance = Math.min(distance, 3.22);
+      if (underWing) { distance = Math.min(distance, 2.72); pivotHeight = 1.04; offsetX = .79 * MathUtils.clamp(this.three.aspect, .4, 1); }
       if (stair) distance = Math.min(distance, 2.33);
       const washroom = indoor && this.game.interiors?.life.visit?.home?.inBath();
       if (washroom) distance = Math.min(distance, 2.473);
@@ -270,19 +311,25 @@ export class CameraSystem implements GameSystem {
       const shoulder = this.game.state.interior || onDeck || stair ? .61 : .87;
       offsetX = Math.max(offsetX, shoulder * MathUtils.clamp(this.three.aspect, .43, 1));
     }
+    // Swing clear of the silhouette before the ground shortens the orbit.
+    const sky = MathUtils.smoothstep(-this.pitch, .025, .56);
+    offsetX = MathUtils.lerp(offsetX, this.mode === 'aim' ? .73 : .98 + .79 * MathUtils.smoothstep(-this.pitch, .94, 1.48), sky);
+    if (this.tracking) offsetX = Math.max(1.31, offsetX);
     if (offsetX !== 0) {
       this.right(this.dir);
       // Do not shift the pivot through a nearby wall or parked vehicle.
-      if (armed || this.mode === 'aim') offsetX = Math.min(offsetX, this.collisionDistance(offsetX, 0));
+      if (armed || this.tracking || sky > 0 || this.mode === 'aim') offsetX = Math.min(offsetX, this.collisionDistance(offsetX, 0));
       this.pivot.addScaledVector(this.dir, offsetX);
     }
     const cp = Math.cos(this.pitch);
     this.dir.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
-    const allowed = this.collisionDistance(distance);
+    const clearance = Math.max(.32, this.pivot.y - t.position.y - .48);
+    const allowed = this.collisionDistance(this.dir.y < 0 ? Math.min(distance, clearance / -this.dir.y) : distance, .15);
     this.currentDistance = !this.initialised || allowed < this.currentDistance ? allowed : this.currentDistance + (allowed - this.currentDistance) * Math.min(1, this.game.time.realDt * 4);
     this.desiredPos.copy(this.pivot).addScaledVector(this.dir, this.currentDistance);
-    this.desiredPos.y += heightAbovePivot * (this.currentDistance / distance);
+    this.desiredPos.y += heightAbovePivot * (this.currentDistance / distance) * (1 - sky);
     if (onDeck) this.desiredPos.y = Math.min(2.57, this.desiredPos.y);
+    if (underWing) this.desiredPos.y = Math.min(2.013, this.desiredPos.y);
     // Keep the camera cleanly below interior ceilings so tilting steeply down never pokes into the sky.
     if (this.game.state.interior) {
       const maxIndoorY = t.position.y + 2.65;
@@ -292,6 +339,14 @@ export class CameraSystem implements GameSystem {
     this.forward(this.rayDir);
     this.desiredLook.copy(this.pivot).addScaledVector(this.rayDir, chair ? .12 : this.game.state.interior ? .7 : 1.5);
     if (chair) this.desiredLook.y -= .431;
+    this.lookSkyward(sky, distance);
+  }
+
+  /** Once the boom hits the floor, tilt the sightline independently of its length. */
+  private lookSkyward(blend: number, distance: number): void {
+    if (!blend) return;
+    this.rayDir.copy(this.desiredPos).addScaledVector(this.dir, -distance);
+    this.desiredLook.lerp(this.rayDir, blend);
   }
 
   private computeVehicle(dt: number): number {
@@ -310,11 +365,21 @@ export class CameraSystem implements GameSystem {
     this.pivot.set(t.position.x, t.position.y + 1.0, t.position.z);
     const cp = Math.cos(this.pitch);
     this.dir.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
-    const allowed = this.collisionDistance(distance);
-    this.currentDistance = allowed < this.currentDistance ? allowed : this.currentDistance + (allowed - this.currentDistance) * Math.min(1, dt * 4);
+    // Lift the eye above the roof as we look up, even in a stationary car.
+    const sky = this.tracking ? 1 : MathUtils.smoothstep(-this.pitch, .018, .68);
+    const rise = sky * MathUtils.clamp(size * .36, 1.48, 2.88);
+    if (rise > 0) {
+      this.rayDir.copy(this.dir);
+      this.dir.set(0, 1, 0);
+      this.pivot.y += this.collisionDistance(rise, 0);
+      this.dir.copy(this.rayDir);
+    }
+    const allowed = this.collisionDistance(distance * (1 - sky), 0);
+    this.currentDistance = !this.initialised || allowed < this.currentDistance ? allowed : this.currentDistance + (allowed - this.currentDistance) * Math.min(1, dt * 4);
     this.desiredPos.copy(this.pivot).addScaledVector(this.dir, this.currentDistance);
     this.desiredPos.y += (C.vehicle.height - 1.0) * (this.currentDistance / distance);
     this.desiredLook.copy(this.pivot);
+    this.lookSkyward(sky, distance);
     return MathUtils.lerp(C.vehicle.fovLow, C.vehicle.fovHigh, MathUtils.clamp(speed / C.vehicle.fovSpeedMs, 0, 1));
   }
 

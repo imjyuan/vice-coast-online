@@ -4,8 +4,11 @@ import { explosionFalloff, partMultiplier } from '../../src/systems/damage/fallo
 import { Inventory } from '../../src/systems/weapons/Inventory';
 
 describe('weapon table', () => {
-  it('matches SYSTEM_PROMPT §8', () => {
-    expect(WEAPON_ORDER).toEqual(['fists', 'pistol', 'smg', 'shotgun', 'rifle', 'sniper']);
+  it('keeps the six original slots and assigns the three new weapons to 7–9', () => {
+    expect(WEAPON_ORDER).toEqual(['fists', 'pistol', 'smg', 'shotgun', 'rifle', 'sniper', 'rocket', 'grenade', 'revolver']);
+    expect(WEAPONS.rocket).toMatchObject({ magazine: 1, range: 340, automatic: false });
+    expect(WEAPONS.grenade.magazine).toBe(4);
+    expect(WEAPONS.revolver.magazine).toBe(6);
     expect(WEAPONS.pistol).toMatchObject({ damage: 25, rpm: 300, magazine: 12, range: 60, spreadDeg: 1.5, price: 500, ammoPrice: 30 });
     // Prices mirror data/prices.ts (WEAPON_PRICES), the authoritative store table.
     expect(WEAPONS.smg).toMatchObject({ damage: 18, rpm: 800, magazine: 30, range: 45, spreadDeg: 3, price: 1200, ammoPrice: 60, automatic: true });

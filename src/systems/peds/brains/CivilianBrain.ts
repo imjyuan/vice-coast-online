@@ -1,3 +1,4 @@
+import { WEAPON_ORDER as WEAPON_IDS } from '../../../data/weapons';
 import { Vector3 } from 'three';
 import type { IPed, PedBrain, PedContext, PedEvent, V3 } from '../../../core/entities';
 import type { WeaponId } from '../../../core/peers';
@@ -9,7 +10,6 @@ import { SidewalkNav } from './SidewalkNav';
 const C = PedConfig;
 const tmp = new Vector3();
 const tmp2 = new Vector3();
-const WEAPON_IDS: readonly WeaponId[] = ['fists', 'pistol', 'smg', 'shotgun', 'rifle', 'sniper'];
 
 /** `IPed.weaponId` is a plain string; only known ids reach `weapons.npcFire`. */
 function asWeaponId(id: string | null): WeaponId | null {

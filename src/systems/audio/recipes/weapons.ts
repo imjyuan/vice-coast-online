@@ -66,6 +66,10 @@ export const WEAPON_RECIPES: RecipeTable<'weapon.'> = {
   'weapon.sniper.fire': gunshot({ thumpHz: 55, thumpDur: 0.5, noiseDur: 0.035, lpFrom: 7000, lpTo: 300, vol: 1, crack: true, tail: 0.3, reverb: 0.45 }),
   'weapon.sniper.reload': reload([0, 0.4, 0.72], 1000, [0.12, 0.5]),
   'weapon.sniper.empty': dryClick(1400),
+  'weapon.revolver.fire': gunshot({ thumpHz: 101, thumpDur: .28, noiseDur: .033, lpFrom: 6800, lpTo: 410, vol: .96, crack: true, tail: .19, reverb: .28 }),
+  'weapon.revolver.reload': reload([0, .14, .42, .53, .59, .66, .72, .8, 1.12], 2100, [.13, 1.08]),
+  'weapon.grenade.fire': gunshot({ thumpHz: 113, thumpDur: .31, noiseDur: .12, lpFrom: 1620, lpTo: 210, vol: .84, tail: .24 }),
+  'weapon.grenade.reload': reload([0, .27, .52, .77, 1.02, 1.51], 850, [.08, 1.19]),
   'weapon.rpg.fire': {
     reverb: 0.3,
     build: (s) => {

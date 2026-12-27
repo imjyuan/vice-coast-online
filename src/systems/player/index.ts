@@ -353,7 +353,7 @@ export class PlayerSystem implements GameSystem {
   }
 
   serialize(): unknown {
-    const shore = this.game.interiors?.life.boating.returnPoint;
+    const shore = this.game.interiors?.life.flight.returnPoint ?? this.game.interiors?.life.boating.returnPoint;
     const street = this.game.interiors?.framework.streetExit() ?? shore;
     const p = street ?? this.entity.position;
     return {
@@ -363,13 +363,15 @@ export class PlayerSystem implements GameSystem {
       heading: street?.heading ?? this.entity.heading,
       health: this.entity.health,
       armor: this.entity.armor,
+      spareArmor: this.entity.spareArmor,
       medkits: this.entity.medkits,
     };
   }
 
   deserialize(data: unknown): void {
-    const d = data as { x: number; y: number; z: number; heading: number; health: number; armor: number; medkits?: number };
+    const d = data as { x: number; y: number; z: number; heading: number; health: number; armor: number; spareArmor?: number; medkits?: number };
     if (!d || typeof d.x !== 'number') return;
+    this.game.interiors?.life.flight.close();
     this.game.interiors?.forceExit();
     const landing = lightLevel(d);
     if (landing !== null) this.teleport({ x:d.x, y:landing+.11, z:d.z }, d.heading, false);
@@ -378,6 +380,7 @@ export class PlayerSystem implements GameSystem {
     // A save written mid-death would otherwise resume with 0 hp but `isAlive` true.
     if (typeof d.health === 'number' && Number.isFinite(d.health)) this.entity.health = Math.max(1, d.health);
     if (typeof d.armor === 'number' && Number.isFinite(d.armor)) this.entity.armor = Math.max(0, d.armor);
+    this.entity.spareArmor = typeof d.spareArmor === 'number' && Number.isFinite(d.spareArmor) ? Math.min(P.maxArmor, Math.max(0, d.spareArmor)) : 0;
     if (typeof d.medkits === 'number' && Number.isFinite(d.medkits)) {
       this.entity.medkits = Math.max(0, Math.min(MAX_MEDKITS, Math.round(d.medkits)));
     }

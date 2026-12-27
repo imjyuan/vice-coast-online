@@ -170,6 +170,8 @@ try {
   await a.keyboard.up('s');
   await press(a,'f');
   await b.waitForFunction(() => !other().car.root.visible && !other().state.driving);
+  // Clear the test SUV from the launch lane before live projectile checks.
+  await a.evaluate(() => g.vehicles.despawn(window.car));
   console.log('Surf, SUV, steering, forward/reverse, dismount OK');
   await both((p,index) => p.evaluate(index => {
     g.player.teleport({ x: index ? 961 : 963.42, y:.844, z:316.15 }, Math.PI, false);
@@ -263,13 +265,94 @@ try {
   });
   await b.waitForFunction(() => !other().actor.root.getObjectByName('rifle_Tip') && other().actor.state !== 'aim');
   console.log('Synced aim, visible recoil, first-frame flash, true muzzle, impact and holstering OK');
+  // Airframes are separate from the beach boat and a remote player must
+  // return to their normal character after each landing.
+  for (const [kind, x, y, z] of [['helicopter',915,.24,-240.22], ['seaplane',965.4,.76,-232.65]]) {
+    await a.evaluate(([x,y,z]) => {
+      g.debug.run('wanted.clear');
+      g.debug.run('police.clear');
+      g.player.teleport({x,y,z},Math.PI,false);
+    }, [x,y,z]);
+    await a.waitForFunction(() => g.state.prompts.some(p => p.text.includes('驾驶')));
+    await press(a,'e');
+    await a.waitForFunction(kind => i.life.flight.run?.kind === kind,kind);
+    await b.waitForFunction(kind => {
+      const av = other();
+      return av?.state.aircraft === kind && av.aircraft?.type === kind && !av.charPivot.visible && !av.launch?.root.visible;
+    },kind);
+    await a.evaluate(() => {
+      const flight = i.life.flight, input = g.input;
+      input.hold('KeyW');
+      input.hold('Space');
+      for (let n = 0; n < 241; n++) flight.fixedUpdate(1/60);
+      input.hold('KeyD');
+      for (let n = 0; n < 28; n++) flight.fixedUpdate(1/60);
+    });
+    await b.waitForFunction(() => {
+      const av = other(), s = av.state;
+      return s.y > 5 && Math.abs(s.bank) > .15 && Number.isFinite(s.nose) && av.aircraft?.main &&
+        Math.abs(av.aircraft.root.rotation.z - s.bank) < .001 && s.weaponId === 'fists' && !s.emote;
+    });
+    await a.evaluate(() => ['KeyW','Space','KeyD'].forEach(k => g.input.release(k)));
+    await press(a,'j');
+    await b.waitForFunction(() => !other().state.aircraft && !other().aircraft && other().charPivot.visible);
+  }
+  console.log('Synced helicopter and floatplane, pitch, bank and disembarking OK');
+
+  await both((p,j) => p.evaluate(j => {
+    g.debug.run('wanted.clear');
+    g.debug.run('police.clear');
+    g.debug.run('player.heal');
+    g.debug.run('player.armor',100);
+    g.player.teleport({x:909,y:.11,z:j ? 165 : 130},j ? Math.PI : 0,false);
+    g.camera.setOrbit(Math.PI,.03);
+    g.camera.snap();
+  },j));
+  await a.waitForFunction(() => Math.abs(other().pos.z-165) < .18);
+  await b.evaluate(() => {
+    window.packets = [];
+    const launch = g.weapons.launchers;
+    const remote = launch.remote.bind(launch);
+    launch.remote = (...args) => {
+      remote(...args);
+      const [,weapon,serial,point,,burst] = args;
+      packets.push({weapon,serial,z:point.z,burst:!!burst,present:launch.rounds.some(r => r.serial === serial),hp:g.player.health});
+    };
+  });
+  await a.evaluate(() => {
+    g.weapons.give('rocket',4);
+    g.weapons.equip('rocket');
+    g.input.setAim(true);
+  });
+  await b.waitForFunction(() => other().actor.root.getObjectByName('rocket_Tip') && other().state.weaponId === 'rocket');
+  const immediate = await a.evaluate(() => {
+    const calls = [];
+    const send = mp.transport.send.bind(mp.transport);
+    mp.transport.send = msg => { if (['shoot','hit'].includes(msg.type)) calls.push(msg); send(msg); };
+    g.input.setMouseWorld({x:909,y:1.03,z:165});
+    g.events.on('weapon:detonated', e => window.lastBurst = e);
+    const fired = g.weapons.fireOnce();
+    g.input.setMouseWorld(null);
+    g.input.setAim(false);
+    mp.transport.send = send;
+    return { fired, calls };
+  });
+  assert(immediate.fired && immediate.calls.length === 1 && immediate.calls[0].type === 'shoot');
+  await b.waitForFunction(() => packets.length >= 2 && g.player.health < 100);
+  const pair = await b.evaluate(() => packets);
+  assert.equal(pair.length,2);
+  assert.equal(pair[0].serial,immediate.calls[0].shotId);
+  assert.equal(pair[0].serial,pair[1].serial);
+  assert(pair[0].present && !pair[0].burst && pair[0].hp === 100);
+  assert(!pair[1].present && pair[1].burst && Math.abs(pair[1].z - 165) < 1);
+  console.log('Synced rocket spawn, delayed impact and damage in two WebGL clients OK');
   for (const page of pages) assert.deepEqual(await page.evaluate(() => g.debug.errors), []);
   assert.deepEqual(errors, []);
   console.log('Camera lock, lobby and disconnect OK');
 } catch (e) {
   for (const p of pages) {
     console.log(await p.evaluate(() => window.g && [i.current, g.player.position.toArray(), g.player.health, g.state.prompts,
-      mp?.connState, other()?.state, other()?.root.visible, other()?.actor.state, g.debug.errors]).catch(() => 'page closed'));
+      window.packets, window.lastBurst, mp?.connState, other()?.state, other()?.root.visible, other()?.actor.state, g.debug.errors]).catch(() => 'page closed'));
   }
   throw e;
 } finally {

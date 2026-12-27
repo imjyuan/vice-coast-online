@@ -162,10 +162,10 @@ export default async function weapons(game: Game): Promise<void> {
     await waitFrames(game, 3);
     assert(!el.hidden, 'wheel not shown while Tab is held');
     assert(game.time.scale === 0.2, `time.scale ${game.time.scale}`);
-    // Pistol sits at slot 2 = 30° below the +X axis on the ring.
-    input.look(60, -35);
+    // Pistol is 40° clockwise from twelve o’clock.
+    input.look(58, -69);
     await waitFrames(game, 2);
-    assert(el.querySelector('.weapon-wheel-slot.selected .ww-name')?.textContent === 'Pistol', 'pistol slot not selected');
+    assert(el.querySelector('.weapon-wheel-slot.selected .ww-name')?.textContent === '手枪', 'pistol slot not selected');
     input.release('Tab');
     await waitFrames(game, 3);
     assert(el.hidden, 'wheel still visible after release');

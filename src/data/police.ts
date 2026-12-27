@@ -83,4 +83,7 @@ export const COP_FIRE_INTERVAL: Record<WeaponId, number> = {
   shotgun: 1.4,
   rifle: 0.45,
   sniper: 2.2,
+  rocket: 2.65,
+  grenade: 1.5,
+  revolver: .75,
 };

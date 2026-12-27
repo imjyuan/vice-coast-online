@@ -21,6 +21,7 @@ export type BlipKind =
   | 'respray'
   | 'chopshop'
   | 'marina'
+  | 'airport'
   | 'club'
   | 'mission'
   | 'contact'

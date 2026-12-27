@@ -107,8 +107,13 @@ uniform sampler2D uMap;
 varying vec4 vColor;
 varying float vShape;
 void main() {
-  vec2 uv = vec2((gl_PointCoord.x + vShape) * 0.5, 1.0 - gl_PointCoord.y);
-  float a = texture2D(uMap, uv).a * vColor.a;
+  vec2 uv = vec2((gl_PointCoord.x + min(1., vShape)) * 0.5, 1.0 - gl_PointCoord.y);
+  float a = texture2D(uMap, uv).a;
+  if (vShape > 1.5) {
+    float r = length(gl_PointCoord - .5);
+    a = smoothstep(.337, .425, r) * (1. - smoothstep(.425, .478, r));
+  }
+  a *= vColor.a;
   if (a < 0.004) discard;
   gl_FragColor = vec4(vColor.rgb, a);
   #include <colorspace_fragment>

@@ -1,6 +1,7 @@
 import { buildHotelDecks } from './city/HotelDecks';
 import { TideGardens } from './city/TideGardens';
 import { Sailboats } from './city/Sailboats';
+import { AIR_SIGNS, buildAirfield } from './city/Airfield';
 import { SouthHarbour } from './city/SouthHarbour';
 import { MarinaVilla } from './city/Marina';
 import { Group, type Mesh } from 'three';
@@ -81,7 +82,8 @@ export function generateCity(game: Game, districts: Districts, landmarks: Landma
   game.worldRoot.add(root);
 
   const signs = signAtlas(
-    landmarks.list.map((l) => ({ id: l.id, text: l.name.replace(/\s*\(.*\)/, ''), color: SIGN_COLORS[l.kind] ?? 0xffffff })),
+    [...landmarks.list.map((l) => ({ id: l.id, text: l.name.replace(/\s*\(.*\)/, ''), color: SIGN_COLORS[l.kind] ?? 0xffffff })),
+      ...AIR_SIGNS],
   );
   const materials = new CityMaterials(Config.seed, signs.texture);
   const entities = createStaticEntities();
@@ -102,6 +104,7 @@ export function generateCity(game: Game, districts: Districts, landmarks: Landma
 
   const places = createPlaces(blocks.records, special.records, landmarks.list);
   buildHotelDecks({batches, physics, entities}, props, places);
+  buildAirfield({ physics, batches, entities });
   const harbour = new SouthHarbour({ parent: root, physics, batches, entities });
   const beacon = new NorthLight(root,physics,entities);
   const wheel = new PierWheel(root, physics, entities);

@@ -2,6 +2,8 @@ import { Vector3 } from 'three';
 import type { V3 } from '../../core/entities';
 import type { Game } from '../../core/Game';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
+import type { WeaponSystem } from '../weapons';
+import { isLauncher } from '../weapons/Launchers';
 import { FreemodeWorldFx } from './FreemodeWorldFx';
 import { MultiplayerPanel } from './MultiplayerPanel';
 import { relayHint } from './invites';
@@ -117,9 +119,21 @@ export class MultiplayerSystem implements GameSystem {
           origin: e.origin,
           direction: e.direction,
           end: e.end,
+          shotId: e.shotId,
           weaponId: e.weaponId,
         });
-        this.checkPvpHit(e.origin, e.direction, e.weaponId);
+        if (!isLauncher(e.weaponId)) this.checkPvpHit(e.origin, e.direction, e.weaponId);
+      }),
+      this.game.events.on('weapon:detonated', ({ weaponId, shotId, point, radius }) => {
+        if (this.connState !== 'connected') return;
+        this.transport.send({ type: 'shoot', weaponId, shotId, burst: true, origin: point, direction: { x: 0, y: 1, z: 0 } });
+        for (const [id, av] of this.avatars) {
+          if (!av.state.alive || (av.state.interior ?? null) !== this.game.state.interior) continue;
+          const distance = Math.hypot(av.pos.x - point.x, av.pos.y + .95 - point.y, av.pos.z - point.z);
+          if (distance >= radius) continue;
+          const damage = Math.ceil((weaponId === 'rocket' ? 120 : 85) * (1 - distance / radius));
+          this.transport.send({ type: 'hit', targetId: id, damage, weaponId });
+        }
       }),
       this.game.events.on('player:died', () => {
         if (this.connState !== 'connected') return;
@@ -178,7 +192,11 @@ export class MultiplayerSystem implements GameSystem {
     if (!target || !this.game.systems.has('player')) return;
     const player = this.game.player;
     const rooms = this.game.interiors;
-    if (player.isMounted || rooms?.framework.transitioning) return;
+    if (player.isMounted || rooms?.framework.transitioning || rooms?.life.flight.active) return;
+    if (target.aircraft) {
+      this.game.ui?.notify('对方正在驾驶飞行器，落地后再传送');
+      return;
+    }
     if (target.interior) {
       if (rooms?.current === target.interior) {
         this.game.ui?.notify('你们已经在同一个房间');
@@ -251,6 +269,16 @@ export class MultiplayerSystem implements GameSystem {
       }
       case 'shoot': {
         if ((this.latestPlayers.get(msg.shooterId)?.interior ?? null) !== this.game.state.interior) break;
+        if (isLauncher(msg.weaponId)) {
+          if (msg.shotId === undefined) break;
+          const weapons = this.game.systems.get<WeaponSystem>('weapons');
+          weapons?.launchers.remote(msg.shooterId, msg.weaponId, msg.shotId, msg.origin, msg.direction, msg.burst);
+          if (!msg.burst) {
+            const anchor = this.avatars.get(msg.shooterId)?.fire(msg.weaponId, msg.direction);
+            this.game.particles?.emit('muzzleFlash', msg.origin, { direction: msg.direction, anchor });
+          }
+          break;
+        }
         const anchor = this.avatars.get(msg.shooterId)?.fire(msg.weaponId, msg.direction);
         this.game.particles?.emit('muzzleFlash', msg.origin, { direction: msg.direction, anchor });
         this.game.particles?.emit('tracer', msg.origin, {
@@ -268,7 +296,7 @@ export class MultiplayerSystem implements GameSystem {
         this.lastAttackerId = msg.attackerId;
         this.lastAttackerAt = performance.now();
         if (this.game.systems.has('player') && this.game.player.isAlive) {
-          this.game.player.applyDamage({ amount: msg.damage, type: msg.weaponId === 'fists' ? 'melee' : 'bullet' });
+          this.game.player.applyDamage({ amount: msg.damage, type: isLauncher(msg.weaponId) ? 'explosion' : msg.weaponId === 'fists' ? 'melee' : 'bullet' });
         }
         break;
       }
@@ -340,9 +368,22 @@ export class MultiplayerSystem implements GameSystem {
     this.game.navigation?.removeBlip(`mp_p_${id}`);
   }
 
+  /** Distance to the nearest remote player along this single physics step. */
+  projectileContact(origin: V3, d: V3, length: number): number {
+    let nearest = Infinity;
+    for (const av of this.avatars.values()) {
+      if (!av.state.alive || (av.state.interior ?? null) !== this.game.state.interior) continue;
+      const x = av.pos.x - origin.x, y = av.pos.y + .95 - origin.y, z = av.pos.z - origin.z;
+      const t = Math.max(0, Math.min(length, x * d.x + y * d.y + z * d.z));
+      if (t >= nearest || Math.hypot(x - t * d.x, z - t * d.z) > .47 || Math.abs(y - t * d.y) > .94) continue;
+      nearest = t;
+    }
+    return nearest;
+  }
+
   private checkPvpHit(origin: V3, direction: V3, weaponId: string): void {
     const maxRange = weaponId === 'fists' ? 3.2 : 85;
-    const damage = weaponId === 'fists' ? 18 : weaponId === 'shotgun' ? 36 : weaponId === 'sniper' ? 65 : 20;
+    const damage = weaponId === 'fists' ? 18 : weaponId === 'shotgun' ? 36 : weaponId === 'sniper' ? 65 : weaponId === 'revolver' ? 42 : 20;
     const dir = this.tmpVec.set(direction.x, direction.y, direction.z).normalize();
 
     let bestId: string | null = null;
@@ -380,6 +421,7 @@ export class MultiplayerSystem implements GameSystem {
         this.sendAccum = 0;
         const player = this.game.player;
         const ent = player.entity;
+        const flight = this.game.interiors?.life.flight.run;
         const veh = ent.mounted?.vehicle as
           | { archetype?: { id: string }; color?: number; state?: { forwardSpeed?: number }; steerVisual?: number }
           | undefined;
@@ -391,9 +433,11 @@ export class MultiplayerSystem implements GameSystem {
             interior: this.game.state.interior,
             actor: this.game.state.activeCharacter === 'lucia' ? 'mira' : 'kai',
             outfit: this.game.interiors?.life.journal.outfits[this.game.state.activeCharacter] ?? 0,
-            x: ent.chair?.x ?? ent.position.x,
-            y: ent.chair?.y ?? ent.position.y,
-            z: ent.chair?.z ?? ent.position.z,
+            aircraft: flight?.kind,
+            bank: flight?.roll, nose: flight?.pitch,
+            x: flight?.x ?? ent.chair?.x ?? ent.position.x,
+            y: flight?.y ?? ent.chair?.y ?? ent.position.y,
+            z: flight?.z ?? ent.chair?.z ?? ent.position.z,
             heading: ent.chair?.heading ?? ent.heading,
             aimPitch: ent.aiming && this.game.weapons?.current !== 'fists'
               ? Math.asin(this.game.viewCamera.getWorldDirection(this.tmpVec).y) : undefined,
@@ -409,14 +453,14 @@ export class MultiplayerSystem implements GameSystem {
             health: ent.health,
             alive: ent.isAlive,
             weaponId: ent.sport ? 'fists' : this.game.weapons?.current ?? 'fists',
-            emote: ent.sport === 'drive' ? 'helm' : ent.sport === 'pass' ? 'pass' : ent.rig.actor.state === 'paddle' ? 'board' + this.game.interiors?.life.journal.board
+            emote: flight ? null : ent.sport === 'drive' ? 'helm' : ent.sport === 'pass' ? 'pass' : ent.rig.actor.state === 'paddle' ? 'board' + this.game.interiors?.life.journal.board
               : ent.chair ? 'lounge' : ent.greeting > 0 ? 'welcome' : ent.dancing > 0 ? 'dance' : null,
           },
         });
       }
 
       // Check local player checkpoint collection & Hot Property briefcase pickup
-      if (!this.game.state.interior) this.checkLocalEventInteractions();
+      if (!this.game.state.interior && !this.game.interiors?.life.flight.active) this.checkLocalEventInteractions();
     }
 
     // 2. Interpolate & animate all remote avatars + update radar blips

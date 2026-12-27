@@ -13,7 +13,7 @@ import type { Blip, WantedState } from './GameState';
 
 export type VehicleArchetypeId = 'scooter' | 'sedan' | 'sports' | 'muscle' | 'suv' | 'pickup' | 'van' | 'taxi' | 'police' | 'swat';
 
-export type WeaponId = 'fists' | 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'sniper';
+export type WeaponId = 'fists' | 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'sniper' | 'rocket' | 'grenade' | 'revolver';
 
 export type PickupKind = 'cash' | 'weapon' | 'ammo' | 'armor' | 'health';
 
@@ -29,6 +29,7 @@ export type ParticleEffectId =
   | 'sparks'
   | 'dust'
   | 'smoke'
+  | 'exhaust'
   | 'fire'
   | 'explosion'
   | 'cashBurst'

@@ -4,8 +4,10 @@ import type { Game } from '../../core/Game';
 import type { IRobberyPeer, IShopsPeer } from '../../core/peers';
 import { Random } from '../../core/Random';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
-import { FOOD, type BuyableWeaponId } from '../../data/prices';
+import { ARMOR_AMOUNT, FOOD, type BuyableWeaponId } from '../../data/prices';
 import { STORES, type StoreDef } from '../../data/shops';
+import { WEAPONS } from '../../data/weapons';
+import { weaponLabel } from '../../ui/format';
 import { Phone } from '../../ui/phone/Phone';
 import { GunStorePanel, type CatalogueRow, type PurchaseResult } from '../../ui/shops/GunStore';
 import { createStoreInterior } from '../../world/interiors/stores';
@@ -26,6 +28,7 @@ export type ShopItem = BuyableWeaponId | 'armor';
  */
 export class ShopSystem implements GameSystem, IShopsPeer {
   private readonly stores = new Map<string, StoreRuntime>();
+  private armorReminder = 0;
   private current: StoreRuntime | null = null;
   private readonly prompt: PromptSlot;
   private readonly gunStore: GunStorePanel;
@@ -99,7 +102,7 @@ export class ShopSystem implements GameSystem, IShopsPeer {
   // --- IShopsPeer ----------------------------------------------------------------
 
   openGunStore(): void {
-    if (this.gunStore.isOpen) return;
+    if (this.gunStore.isOpen || (this.current && !this.trading(this.current))) return;
     this.gunStore.open();
   }
 
@@ -130,7 +133,7 @@ export class ShopSystem implements GameSystem, IShopsPeer {
   /** Puts the clerk's hands up; returns the clerk so the robbery can track him. */
   beginRobbery(storeId: string): IPed | null {
     const rt = this.stores.get(storeId);
-    if (!rt?.clerk || !rt.clerkBrain) return null;
+    if (!rt?.clerk?.isAlive || !rt.clerkBrain || !this.trading(rt)) return null;
     rt.clerkBrain.beginRobbery(rt.clerk);
     return rt.clerk;
   }
@@ -139,6 +142,7 @@ export class ShopSystem implements GameSystem, IShopsPeer {
     const rt = this.stores.get(storeId);
     if (!rt) return;
     rt.closedUntilDay = this.game.time.day + ShopsConfig.closedDays;
+    if (rt === this.current) { this.gunStore.close(); this.prompt.set(null); }
     this.game.events.emit('shops:closed', { storeId, untilDay: rt.closedUntilDay });
     this.refreshBlips();
   }
@@ -150,6 +154,7 @@ export class ShopSystem implements GameSystem, IShopsPeer {
   }
 
   purchase(item: string): PurchaseResult {
+    if (this.current && !this.trading(this.current)) return { ok: false, message: '今天已打烊' };
     return this.purchases.buy(item);
   }
 
@@ -169,7 +174,57 @@ export class ShopSystem implements GameSystem, IShopsPeer {
     const weapons = this.game.weapons;
     const armed = weapons !== undefined && weapons.current !== 'fists';
     rt.update(dt, armed);
+    if (rt.interior.armory?.unlocked) this.takeStock(rt);
     this.updateCounter(rt);
+  }
+
+  private trading(rt: StoreRuntime): boolean {
+    return !rt.isClosed(this.game.time.day) && (!rt.clerk || rt.clerk.isAlive) && !rt.interior.armory?.unlocked;
+  }
+
+  private takeStock(rt: StoreRuntime): void {
+    const game = this.game;
+    const stock = rt.interior.armory;
+    if (!stock || !game.systems.has('player') || !game.player.isAlive || game.input.isBlocked) return;
+    const player = game.player;
+    const p = player.position;
+    if (Math.abs(p.y - this.origin.y) > 1.6 || game.state.interior !== rt.def.id) return;
+    for (const d of stock.displays) {
+      if (!d.goods.visible) continue;
+      d.marker.position.y = .043 * Math.sin(game.time.elapsed * 4.7 + d.z);
+      if (Math.hypot(p.x - this.origin.x - d.x, p.z - this.origin.z - d.z) > 1.79) continue;
+      const id = d.id;
+      let label: string;
+      if (id === 'armor') {
+        const hero = player.entity;
+        if (hero.armor >= ARMOR_AMOUNT && hero.spareArmor >= ARMOR_AMOUNT) {
+          if (game.time.elapsed >= this.armorReminder) {
+            this.armorReminder = game.time.elapsed + 5;
+            game.ui?.notify('防弹衣和备用护甲已满 · 装备会留在台上');
+          }
+          continue;
+        }
+        const spare = hero.armor >= ARMOR_AMOUNT;
+        if (spare) hero.spareArmor = ARMOR_AMOUNT;
+        else player.addArmor(ARMOR_AMOUNT);
+        game.audio.play('pickup.armor');
+        game.events.emit('pickup:collected', { kind: 'armor', value: ARMOR_AMOUNT });
+        label = spare ? '备用防弹衣 · 护甲耗尽时自动穿戴' : '防弹衣';
+      } else {
+        const weapons = game.weapons;
+        if (!weapons) continue;
+        const owned = weapons.has(id);
+        const clip = WEAPONS[id].magazine;
+        const extra = clip * (id === 'rocket' ? 4 : 2);
+        weapons.give(id, clip);
+        weapons.addAmmo(id, extra);
+        game.events.emit('pickup:collected', { kind: 'weapon', value: clip, weaponId: id });
+        game.events.emit('pickup:collected', { kind: 'ammo', value: extra, weaponId: id });
+        label = weaponLabel(id) + (owned ? '补弹' : '') + '  +' + (clip + extra) + ' 发';
+      }
+      d.marker.visible = d.goods.visible = false;
+      game.events.emit('notification', { text: label + (stock.remaining ? '  ·  还剩 ' + stock.remaining + ' 组' : '  ·  装备已拿齐'), kind: 'money' });
+    }
   }
 
   private updateCounter(rt: StoreRuntime): void {
@@ -178,7 +233,7 @@ export class ShopSystem implements GameSystem, IShopsPeer {
       return;
     }
     const robbery = this.game.systems.get<GameSystem & IRobberyPeer>('robbery');
-    if (robbery?.activeStore) {
+    if (robbery?.activeStore || !this.trading(rt)) {
       this.prompt.set(null);
       return;
     }
@@ -244,7 +299,7 @@ export class ShopSystem implements GameSystem, IShopsPeer {
       onGuardHostile: () => this.game.events.emit('shops:hostile', { storeId: id, role: 'guard' }),
     });
     this.game.audio.play('store.bell');
-    if (rt.def.kind === 'gun') this.game.events.emit('notification', { text: `${name}：靠近柜台按 E 买枪，或击杀/瞄准店员抢店`, kind: 'info' });
+    if (rt.def.kind === 'gun') this.game.events.emit('notification', { text: `${name}：靠近柜台按 E 购买 · 店主倒下后，靠近亮灯货架拾取装备`, kind: 'info' });
   }
 
   private onExited(id: string): void {

@@ -81,7 +81,7 @@ export interface GameEvents {
   /** A gang ped or robbery victim dropped cash. */
   'ped:droppedCash': { ped: IPed; amount: number };
 
-  'weapon:fired': { weaponId: WeaponId; origin: V3; direction: V3; end?: V3; shooter: Entity | 'player' };
+  'weapon:fired': { weaponId: WeaponId; origin: V3; direction: V3; end?: V3; shotId?: number; shooter: Entity | 'player' };
   'weapon:reloaded': { weaponId: WeaponId };
   'weapon:equipped': { weaponId: WeaponId };
   'weapon:hit': { target: Entity; killed: boolean };

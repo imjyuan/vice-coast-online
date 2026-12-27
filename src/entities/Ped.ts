@@ -360,6 +360,9 @@ export class Ped implements IPed {
       shotgun: 12,
       rifle: 45,
       sniper: 10,
+  rocket: 2,
+  grenade: 4,
+  revolver: 12,
     };
     this.forward(tmpV2).multiplyScalar(-0.45);
     tmpV2.add(this.position);

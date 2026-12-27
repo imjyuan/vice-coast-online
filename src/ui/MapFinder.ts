@@ -78,7 +78,7 @@ export class MapFinder {
       };
       this.tabs.append(button);
     }
-    for (const term of ['台球','水族','影院','天台','公寓']) {
+    for (const term of ['空港','武器','台球','水族','影院','天台','公寓']) {
       const button = el('button',undefined,term);
       button.onclick = () => {
         this.tab = 'near';

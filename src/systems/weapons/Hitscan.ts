@@ -7,6 +7,7 @@ import { Groups, type RaycastHit } from '../../physics/Physics';
 import { isStaticEntity, type StaticSurface } from '../../world/city/StaticEntities';
 import type { SoundId } from '../audio/sounds';
 import { isDummy } from './Dummy';
+import { isLauncher, type Launchers } from './Launchers';
 import { randomInCone } from './spread';
 
 const DEFAULT_HEAD_HEIGHT = 1.5;
@@ -68,7 +69,7 @@ export class Hitscan {
   /** Number of projectiles that hit a damageable entity during the last `fire`. */
   lastHits = 0;
 
-  constructor(private readonly game: Game) {}
+  constructor(private readonly game: Game, private readonly launchers: Launchers) {}
 
   fire(p: FireParams): void {
     const def = p.def;
@@ -80,6 +81,10 @@ export class Hitscan {
       ? player && !player.isMounted && !player.entity.swimming && !player.entity.chair && !player.entity.sport
         ? player.entity.rig.actor.fire(def.id, p.direction) : undefined
       : this.game.peds?.firePose(p.shooter, def.id, p.direction);
+    if (isLauncher(def.id)) {
+      this.launchers.launch(def.id, p, anchor);
+      return;
+    }
     let firstEnd: V3 | undefined;
     for (let i = 0; i < def.pellets; i++) {
       if (i === 0 && p.exactFirst) this.dir.set(p.direction.x, p.direction.y, p.direction.z);

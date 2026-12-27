@@ -2,6 +2,7 @@ import { isDamageable, type DamageInfo, type Entity, type IPed, type IVehicle, t
 import type { Game } from '../../core/Game';
 import type { IDamagePeer } from '../../core/peers';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
+import type { PoliceSystem } from '../police';
 import { isDummy } from '../weapons/Dummy';
 import type { WeaponSystem } from '../weapons';
 import { DamageConfig as C } from './config';
@@ -96,6 +97,11 @@ export class DamageSystem implements GameSystem, IDamagePeer {
     const vehicles: IVehicle[] = [];
     game.vehicles?.query(position, radius, vehicles);
     for (const v of vehicles) hit(v, distance(position, v.position));
+
+    // Patrol aircraft are kinematic and aren't indexed by the traffic fleet.
+    for (const h of game.systems.get<PoliceSystem>('police')?.helicopters ?? []) {
+      if (h.isAlive) hit(h, distance(position, h.position));
+    }
 
     const weapons = game.systems.get<WeaponSystem>('weapons');
     if (weapons) for (const dummy of weapons.dummies) hit(dummy, distance(position, dummy.position));

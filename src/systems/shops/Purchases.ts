@@ -1,6 +1,7 @@
 import type { Game } from '../../core/Game';
 import { ARMOR_AMOUNT, ARMOR_PRICE, BUYABLE_WEAPONS, FOOD, WEAPON_PRICES, type BuyableWeaponId, type FoodId } from '../../data/prices';
 import { WEAPONS } from '../../data/weapons';
+import { weaponLabel } from '../../ui/format';
 import type { CatalogueRow, PurchaseResult } from '../../ui/shops/GunStore';
 
 /**
@@ -22,9 +23,9 @@ export class Purchases {
       const ammo = owned ? (weapons?.inventory()[id] ?? 0) : 0;
       return {
         id,
-        name: def.name,
-        detail: owned ? `${def.magazine}-round clip · ${ammo} in stock` : `${def.damage} dmg · ${def.magazine}-round clip`,
-        action: owned ? 'Buy ammo' : 'Buy',
+        name: def.slot + '   ' + weaponLabel(id),
+        detail: owned ? `${def.magazine} 发 / 组  ·  备用 ${ammo} 发` : `${id === 'rocket' ? '直飞 · 撞击引爆' : id === 'grenade' ? '抛射 · 弹跳引爆' : '伤害 ' + def.damage + (def.pellets > 1 ? ' × ' + def.pellets : '')}  ·  含 ${def.magazine} 发`,
+        action: owned ? '补弹' : '购买',
         price,
         affordable: cash >= price,
         disabled: !weapons,
@@ -34,9 +35,9 @@ export class Purchases {
     const armor = hasPlayer ? this.game.player.armor : 0;
     rows.push({
       id: 'armor',
-      name: 'Body Armour',
-      detail: `${Math.round(armor)}/${ARMOR_AMOUNT} worn`,
-      action: armor >= ARMOR_AMOUNT ? 'Full' : 'Buy',
+      name: '防弹衣',
+      detail: `当前护甲 ${Math.round(armor)} / ${ARMOR_AMOUNT}`,
+      action: armor >= ARMOR_AMOUNT ? '已满' : '购买',
       price: ARMOR_PRICE,
       affordable: cash >= ARMOR_PRICE,
       disabled: armor >= ARMOR_AMOUNT || !hasPlayer,
@@ -50,10 +51,10 @@ export class Purchases {
     if (item === 'armor') {
       if (!this.game.systems.has('player')) return { ok: false, message: 'Nobody to wear it.' };
       const player = this.game.player;
-      if (player.armor >= ARMOR_AMOUNT) return { ok: false, message: 'Already wearing full armour.' };
+      if (player.armor >= ARMOR_AMOUNT) return { ok: false, message: '护甲已满' };
       if (!economy.trySpend(ARMOR_PRICE, 'shop:armor')) return this.denied(ARMOR_PRICE);
       player.addArmor(ARMOR_AMOUNT);
-      return this.bought('armor', ARMOR_PRICE, 'Body armour fitted.');
+      return this.bought('armor', ARMOR_PRICE, '已穿上防弹衣');
     }
     if (!isBuyable(item)) return { ok: false, message: 'Not stocked.' };
     const weaponId: BuyableWeaponId = item;
@@ -64,12 +65,12 @@ export class Purchases {
       const price = WEAPON_PRICES[weaponId].ammo;
       if (!economy.trySpend(price, 'shop:ammo')) return this.denied(price);
       weapons.addAmmo(weaponId, def.magazine);
-      return this.bought(`${weaponId}:ammo`, price, `${def.magazine} rounds for the ${def.name}.`);
+      return this.bought(`${weaponId}:ammo`, price, `${weaponLabel(weaponId)} +${def.magazine} 发`);
     }
     const price = WEAPON_PRICES[weaponId].price;
     if (!economy.trySpend(price, 'shop:weapon')) return this.denied(price);
     weapons.give(weaponId, def.magazine);
-    return this.bought(weaponId, price, `${def.name} — comes with one clip.`);
+    return this.bought(weaponId, price, `已购买${weaponLabel(weaponId)} · 含 ${def.magazine} 发`);
   }
 
   buyFood(foodId: FoodId | null): PurchaseResult {
@@ -87,7 +88,7 @@ export class Purchases {
 
   private denied(price: number): PurchaseResult {
     this.game.audio.play('shop.denied');
-    return { ok: false, message: `You need $${price.toLocaleString('en-US')}.` };
+    return { ok: false, message: `余额不足 · 需要 $${price.toLocaleString('en-US')}` };
   }
 
   private bought(itemId: string, price: number, message: string): PurchaseResult {

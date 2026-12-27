@@ -82,6 +82,9 @@ const WEAPON_LABELS: Record<string, string> = {
   shotgun: '霰弹枪',
   rifle: '突击步枪',
   sniper: '狙击步枪',
+  rocket: '火箭筒',
+  grenade: '榴弹发射器',
+  revolver: '左轮手枪',
   fists: '拳头',
 };
 

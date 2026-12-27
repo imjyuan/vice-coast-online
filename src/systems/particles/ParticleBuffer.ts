@@ -19,7 +19,7 @@ export interface SpawnParams {
   b1: number;
   gravity: number;
   drag: number;
-  /** 0 = soft disc, 1 = square. */
+  /** 0 = soft disc, 1 = square, 2 = pressure front. */
   shape: number;
   /** Alpha at birth; fades to 0 over the life. */
   alpha0: number;

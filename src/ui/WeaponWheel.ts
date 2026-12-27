@@ -3,9 +3,10 @@ import type { WeaponId } from '../core/peers';
 import { WEAPON_ORDER, WEAPONS } from '../data/weapons';
 import type { Inventory } from '../systems/weapons/Inventory';
 import { WeaponsConfig } from '../systems/weapons/config';
+import { weaponLabel } from './format';
 import './weapon-wheel.css';
 
-const RADIUS_PX = 190;
+const RADIUS_PX = 209;
 const BLOCKER_ID = 'weaponWheel';
 
 /**
@@ -40,14 +41,14 @@ export class WeaponWheel {
       slot.className = 'weapon-wheel-slot';
       slot.style.left = `${Math.cos(angle) * RADIUS_PX}px`;
       slot.style.top = `${Math.sin(angle) * RADIUS_PX}px`;
-      slot.innerHTML = `<span class="ww-key">${def.slot}</span><span class="ww-name">${def.name}</span><span class="ww-ammo"></span>`;
+      slot.innerHTML = `<span class="ww-key">${def.slot}</span><span class="ww-name">${weaponLabel(id)}</span><span class="ww-ammo"></span>`;
       ring.append(slot);
       this.slots.push(slot);
       this.ammoEls.push(slot.querySelector('.ww-ammo') as HTMLSpanElement);
     });
     const center = document.createElement('div');
     center.className = 'weapon-wheel-center';
-    center.innerHTML = '<span class="ww-current"></span><span class="ww-hint">move to select · release to equip</span>';
+    center.innerHTML = '<span class="ww-current"></span><span class="ww-hint">移动鼠标选择 · 松开切换</span>';
     this.currentEl = center.querySelector('.ww-current') as HTMLSpanElement;
     ring.append(center);
     this.root.append(ring);
@@ -131,10 +132,10 @@ export class WeaponWheel {
       slot.classList.toggle('selected', id === this.selected);
       slot.classList.toggle('current', id === this.inventory.current);
       const ammo = this.inventory.slot(id);
-      const text = !owned ? 'not owned' : id === 'fists' ? '—' : `${ammo?.mag ?? 0} / ${ammo?.reserve ?? 0}`;
+      const text = !owned ? '未持有' : id === 'fists' ? '—' : `${ammo?.mag ?? 0} / ${ammo?.reserve ?? 0}`;
       if (this.ammoEls[i].textContent !== text) this.ammoEls[i].textContent = text;
     }
-    const name = WEAPONS[this.selected].name;
+    const name = weaponLabel(this.selected);
     if (this.currentEl.textContent !== name) this.currentEl.textContent = name;
   }
 

@@ -19,8 +19,8 @@ export interface BurstDef {
   color1: number;
   gravity: number;
   drag: number;
-  /** 0 soft disc, 1 square. */
-  shape: 0 | 1;
+  /** 0 soft disc, 1 square, 2 expanding pressure front. */
+  shape: 0 | 1 | 2;
   alpha: number;
   /** Random per-particle brightness jitter 0..1. */
   jitter: number;
@@ -178,6 +178,19 @@ export const EFFECTS: Record<Exclude<ParticleEffectId, 'tracer'>, BurstDef[]> = 
       alpha: 0.55,
     }),
   ],
+  // A narrow core fades to soot. Short-lived puffs avoid a solid tube
+  // across the shooter's view on sustained fire.
+  exhaust: [
+    burst({
+      layer: 'normal', count: 3, color0: 0x3d4451, color1: 0xb7b4af,
+      life: [.54, .98], speed: [.19, .51], emit: 'sphere', upBias: .42,
+      size: [.211, .903], drag: .8, alpha: .46, jitter: .35,
+    }),
+    burst({
+      layer: 'normal', count: 1, color0: 0xff7927, color1: 0xad401b,
+      life: [.081, .159], speed: [.04, .09], size: [.241, .165], alpha: .92,
+    }),
+  ],
   fire: [
     burst({
       layer: 'additive',
@@ -194,6 +207,17 @@ export const EFFECTS: Record<Exclude<ParticleEffectId, 'tracer'>, BurstDef[]> = 
     }),
   ],
   explosion: [
+    // Normal alpha leaves a visible orange edge against sand and clear sky.
+    // Additive sparks still light the centre at night.
+    burst({
+      layer: 'normal', count: 1, color0: 0xff8121, color1: 0xb46126,
+      life: [.29,.29], speed: [0,0], size: [.35, 9.7], shape: 2, alpha: .88,
+    }),
+    burst({
+      layer: 'normal', count: 21, color0: 0xff6921, color1: 0x85280a,
+      life: [.31,.64], speed: [3.6,7.8], emit: 'sphere', upBias: 1.8,
+      size: [1.2,2.02], drag: 2.36, alpha: .95, jitter: .22,
+    }),
     burst({
       layer: 'additive',
       count: 30,

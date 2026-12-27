@@ -85,6 +85,9 @@ export interface PlayerNetState {
   outfit?: number;
   /** Radians above the horizon. Omitted when the actor is not aiming. */
   aimPitch?: number;
+  aircraft?: 'helicopter' | 'seaplane';
+  bank?: number;
+  nose?: number;
   id: string;
   name: string;
   color: string;
@@ -142,7 +145,7 @@ export type ClientMessage =
   | { type: 'join'; room: string; name: string; color: string }
   | { type: 'state'; state: Omit<PlayerNetState, 'id' | 'score' | 'bounty'> }
   | { type: 'chat'; text: string }
-  | { type: 'shoot'; origin: V3; direction: V3; end?: V3; weaponId: string }
+  | { type: 'shoot'; shotId?: number; burst?: boolean; origin: V3; direction: V3; end?: V3; weaponId: string }
   | { type: 'hit'; targetId: string; damage: number; weaponId: string }
   | { type: 'died'; killerId: string | null }
   | { type: 'start_event'; mode: OnlineModeId; targetId?: string }
@@ -164,7 +167,7 @@ export type ServerMessage =
   | { type: 'player_left'; id: string; name: string }
   | { type: 'room_snapshot'; players: PlayerNetState[]; event: ActiveFreemodeEvent | null }
   | { type: 'chat'; entry: ChatEntry }
-  | { type: 'shoot'; shooterId: string; origin: V3; direction: V3; end?: V3; weaponId: string }
+  | { type: 'shoot'; shotId?: number; burst?: boolean; shooterId: string; origin: V3; direction: V3; end?: V3; weaponId: string }
   | { type: 'damage'; attackerId: string; attackerName: string; damage: number; weaponId: string }
   | { type: 'event_started'; event: ActiveFreemodeEvent }
   | {

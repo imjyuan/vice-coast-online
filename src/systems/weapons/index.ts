@@ -13,6 +13,7 @@ import { createWeaponDebugActions } from './debug';
 import { TargetDummy } from './Dummy';
 import { Hitscan, type FireParams } from './Hitscan';
 import { Inventory } from './Inventory';
+import { Launchers, isLauncher } from './Launchers';
 import { Melee } from './Melee';
 import { npcSpreadHalfAngle, spreadHalfAngle } from './spread';
 import './events';
@@ -25,6 +26,7 @@ import './events';
 export class WeaponSystem implements GameSystem, IWeaponsPeer {
   readonly ammo = new Inventory();
   readonly dummies: TargetDummy[] = [];
+  readonly launchers: Launchers;
   private readonly hitscan: Hitscan;
   private readonly aim: AimTracker;
   private readonly melee: Melee;
@@ -50,7 +52,8 @@ export class WeaponSystem implements GameSystem, IWeaponsPeer {
   private readonly offs: (() => void)[] = [];
 
   constructor(private readonly game: Game) {
-    this.hitscan = new Hitscan(game);
+    this.launchers = new Launchers(game);
+    this.hitscan = new Hitscan(game, this.launchers);
     this.aim = new AimTracker(game);
     this.melee = new Melee(game, this.hitscan);
     this.fireParams = {
@@ -72,7 +75,9 @@ export class WeaponSystem implements GameSystem, IWeaponsPeer {
     if (C.startWithPistol) this.give('pistol', WEAPONS.pistol.magazine * 3);
     this.offs.push(
       this.game.events.on('player:died', () => this.cancelReload()),
-      this.game.events.on('player:respawned', () => this.cancelReload()),
+      this.game.events.on('player:respawned', () => { this.cancelReload(); this.launchers.clear(); }),
+      this.game.events.on('interior:entered', () => this.launchers.clear()),
+      this.game.events.on('interior:exited', () => this.launchers.clear()),
     );
     this.publishState();
   }
@@ -185,7 +190,7 @@ export class WeaponSystem implements GameSystem, IWeaponsPeer {
     if (this.aiming) {
       this.computeAimRay();
       const exclude = this.excludeEntity();
-      if (!this.aimingPrev && C.aimAssist) {
+      if (!this.aimingPrev && C.aimAssist && !isLauncher(def.id)) {
         game.camera.three.getWorldDirection(this.tmp);
         if (this.aim.assist(player.position, this.tmp, this.dummies)) this.computeAimRay();
       }
@@ -194,6 +199,8 @@ export class WeaponSystem implements GameSystem, IWeaponsPeer {
     } else if (this.aim.target) {
       this.aim.clear();
     }
+    const preview = this.aiming && def.id === 'grenade' && !this.isReloading && this.ammo.currentSlot.mag > 0;
+    this.launchers.preview(preview, this.origin, this.direction, preview ? player.entity.rig.actor.root.getObjectByName('grenade_Tip') : undefined);
     this.aimingPrev = this.aiming;
 
     const view = this.crosshairView;
@@ -206,6 +213,7 @@ export class WeaponSystem implements GameSystem, IWeaponsPeer {
   }
 
   fixedUpdate(dt: number): void {
+    this.launchers.update(dt);
     if (!this.hasPlayerAndCamera()) return;
     this.melee.update(dt);
     if (this.fireCooldown > 0) this.fireCooldown -= dt;
@@ -391,6 +399,7 @@ export class WeaponSystem implements GameSystem, IWeaponsPeer {
   }
 
   deserialize(data: unknown): void {
+    this.launchers.clear();
     this.ammo.deserialize(data);
     this.cancelReload();
     this.publishState();
@@ -399,6 +408,7 @@ export class WeaponSystem implements GameSystem, IWeaponsPeer {
   dispose(): void {
     for (const off of this.offs) off();
     this.clearDummies();
+    this.launchers.dispose();
     this.wheel?.dispose();
     this.crosshair?.dispose();
     this.game.state.weapon = null;

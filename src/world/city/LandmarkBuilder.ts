@@ -10,6 +10,7 @@ import type { SignAtlas } from '../../gfx/Textures';
 import type { Physics } from '../../physics/Physics';
 import type { Landmarks } from '../Landmarks';
 import type { Props } from '../Props';
+import { AIR_SIGNS } from './Airfield';
 import type { ChunkBatches } from './ChunkBatches';
 import type { StaticEntities } from './StaticEntities';
 
@@ -102,6 +103,9 @@ export function buildLandmarks(opts: LandmarkBuildOptions): { signMesh: Mesh } {
     if (l.style === 'hospital') addDoor(l, facing);
   }
 
+  for (const s of AIR_SIGNS) {
+    signBatchAdd(s, new Vector3(s.x - .126, s.y, s.z), 'W', s.w, s.w/4, .212);
+  }
   const signMesh = new Mesh(signBatch.build(), materials.signs);
   signMesh.name = 'landmarkSigns';
   signMesh.matrixAutoUpdate = false;
@@ -253,7 +257,7 @@ export function buildLandmarks(opts: LandmarkBuildOptions): { signMesh: Mesh } {
     signBatchAdd(l, pos, facing, signW, signW / 4, depth);
   }
 
-  function signBatchAdd(l: LandmarkDef, pos: Vector3, facing: Facing, sw: number, sh: number, depth = 0.5): void {
+  function signBatchAdd(l: { id: string }, pos: Vector3, facing: Facing, sw: number, sh: number, depth = 0.5): void {
     const rect = signs.rects.get(l.id);
     if (!rect) return;
     const n = FACING_NORMAL[facing];

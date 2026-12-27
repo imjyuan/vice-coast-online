@@ -24,12 +24,14 @@
   position: relative;
   width: 0;
   height: 0;
+  transform: scale(min(1, calc(96vmin / 554px)));
 }
 
 .weapon-wheel-slot {
   position: absolute;
-  width: 150px;
-  padding: 10px 12px;
+  width: 126px;
+  border-radius: 12px;
+  padding: 13px 5px 8px;
   box-sizing: border-box;
   transform: translate(-50%, -50%);
   background: rgba(10, 12, 18, 0.82);
@@ -51,7 +53,7 @@
 
 .weapon-wheel-slot .ww-name {
   display: block;
-  font: 22px var(--font-display);
+  font: 700 17px/1.25 var(--font-ui);
   letter-spacing: 1px;
   text-transform: uppercase;
 }
@@ -68,7 +70,7 @@
 }
 
 .weapon-wheel-slot.locked {
-  opacity: 0.4;
+  opacity: 0.59;
 }
 
 .weapon-wheel-slot.selected {

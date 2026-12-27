@@ -88,7 +88,7 @@
 .map-tabs { border-bottom: 1px solid #a2e8d62b }
 .map-tabs button { color: #bfd4d3; font-weight: 600; padding: 0 2px 8px; border-bottom: 2px solid transparent }
 .map-tabs button[aria-pressed=true] { border-color: #ffbd75; color: #ffdb9e }
-.map-shortcuts { gap: 5px }
+.map-shortcuts { gap: clamp(2px, .33vw, 5px); }
 .map-shortcuts button {
   color: #a0eed6;
   flex: 1;

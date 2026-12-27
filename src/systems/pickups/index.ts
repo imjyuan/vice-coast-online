@@ -1,3 +1,4 @@
+import { WEAPON_ORDER as WEAPON_IDS } from '../../data/weapons';
 import type { Entity, V3 } from '../../core/entities';
 import type { Game } from '../../core/Game';
 import type { IPickupsPeer, PickupKind, WeaponId } from '../../core/peers';
@@ -10,7 +11,6 @@ import { PickupConfig } from './config';
 import { meshKindOf, PickupRenderer } from './PickupRenderer';
 
 const C = PickupConfig;
-const WEAPON_IDS: readonly WeaponId[] = ['fists', 'pistol', 'smg', 'shotgun', 'rifle', 'sniper'];
 const COLLECT_SOUND: Record<PickupKind, SoundId> = {
   cash: 'pickup.cash',
   weapon: 'pickup.weapon',
@@ -54,6 +54,7 @@ export class PickupSystem implements GameSystem, IPickupsPeer {
     const y = (ground ?? position.y) + C.hoverHeight;
     const pickup = this.pool.acquire();
     pickup.spawn(kind, { x: position.x, y, z: position.z }, Math.max(0, Math.round(value)), weaponId, this.rng.range(0, Math.PI * 2));
+    pickup.interior = this.game.state.interior;
     pickup.instanceIndex = slot;
     this.live.push(pickup);
     return pickup;
@@ -79,7 +80,7 @@ export class PickupSystem implements GameSystem, IPickupsPeer {
       const p = this.live[i];
       const dx = p.position.x - pos.x;
       const dz = p.position.z - pos.z;
-      if (dx * dx + dz * dz <= r2) out.push(p);
+      if (p.interior === this.game.state.interior && Math.abs(p.position.y - pos.y) < 2 && dx * dx + dz * dz <= r2) out.push(p);
     }
     return out;
   }
@@ -111,11 +112,11 @@ export class PickupSystem implements GameSystem, IPickupsPeer {
     for (let i = this.live.length - 1; i >= 0; i--) {
       const p = this.live[i];
       p.age += dt;
-      if (p.age >= C.lifetime) {
+      if ((p.interior !== null && p.interior !== this.game.state.interior) || (p.age >= C.lifetime && p.interior !== 'gunstore')) {
         this.despawn(p);
         continue;
       }
-      if (canCollect) {
+      if (canCollect && p.interior === this.game.state.interior && Math.abs(p.position.y - py) < 2) {
         const dx = px - p.position.x;
         const dz = pz - p.position.z;
         const d = Math.sqrt(dx * dx + dz * dz);
@@ -132,7 +133,7 @@ export class PickupSystem implements GameSystem, IPickupsPeer {
       }
       p.position.y = p.baseY + Math.sin(p.age * C.bobFrequency + p.spin) * C.bobAmplitude;
       const remaining = C.lifetime - p.age;
-      const blink = remaining < C.blinkBefore && Math.sin(remaining * 12) < 0;
+      const blink = p.interior !== 'gunstore' && remaining < C.blinkBefore && Math.sin(remaining * 12) < 0;
       this.renderer.write(meshKindOf(p.pickupKind), p.instanceIndex, p.position.x, p.position.y, p.position.z, p.spin + p.age * C.spinSpeed, blink ? 0.6 : 1, p.weaponId);
     }
     this.renderer.commit();

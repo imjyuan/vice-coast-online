@@ -1,11 +1,10 @@
-import { playerState, visualShot } from './playerState.mjs';
+import { playerState, visualShot, streetDistance } from './playerState.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { Plugin } from 'vite';
 import {
   CHECKPOINT_COURSE,
-  dist2D,
   FREEMODE_ZONES,
   getModeMeta,
   sanitizePlayerName,
@@ -139,7 +138,7 @@ export class RoomManager {
         const next = playerState(peer.state, msg.state, sanitizePlayerName);
         if (!next) return;
         const ev = room.event;
-        if (ev?.mode === 'hot_property' && ev.holderId === peer.id && next.interior && !peer.state.interior) {
+        if (ev?.mode === 'hot_property' && ev.holderId === peer.id && (next.interior || next.aircraft) && !peer.state.interior && !peer.state.aircraft) {
           ev.itemPos = { x: peer.state.x, y: peer.state.y, z: peer.state.z };
           ev.holderId = null;
         }
@@ -254,7 +253,7 @@ export class RoomManager {
         const expected = ev.playerProgress[peer.id] ?? 0;
         if (msg.index !== expected || expected >= ev.checkpoints.length) break;
         const cp = ev.checkpoints[expected];
-        if (dist2D(peer.state, cp) > 16) break;
+        if (streetDistance(peer.state, cp) > 16) break;
         ev.playerProgress[peer.id] = expected + 1;
         ev.scores[peer.id] = (ev.scores[peer.id] ?? 0) + 100;
         peer.state.score += 100;
@@ -267,7 +266,7 @@ export class RoomManager {
       case 'pickup_briefcase': {
         const ev = room.event;
         if (!ev || ev.mode !== 'hot_property' || ev.holderId !== null || peer.state.interior || !peer.state.alive) break;
-        if (dist2D(peer.state, ev.itemPos) <= 8) {
+        if (streetDistance(peer.state, ev.itemPos) <= 8) {
           ev.holderId = peer.id;
           this.broadcastChat(room, {
             id: randomUUID().slice(0, 8),
@@ -425,7 +424,7 @@ export class RoomManager {
     if (ev.mode === 'koth') {
       const inside: RoomPeer[] = [];
       for (const p of room.peers.values()) {
-        if (!p.state.interior && p.state.alive && dist2D(p.state, ev.zonePos) <= ev.zoneRadius) inside.push(p);
+        if (streetDistance(p.state, ev.zonePos) <= ev.zoneRadius) inside.push(p);
       }
       if (inside.length === 1) {
         const king = inside[0];
@@ -450,7 +449,7 @@ export class RoomManager {
         }
       } else {
         for (const p of room.peers.values()) {
-          if (!p.state.interior && p.state.alive && dist2D(p.state, ev.itemPos) <= 4.5) {
+          if (streetDistance(p.state, ev.itemPos) <= 4.5) {
             ev.holderId = p.id;
             this.broadcastChat(room, {
               id: randomUUID().slice(0, 8),

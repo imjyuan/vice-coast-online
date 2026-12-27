@@ -92,7 +92,8 @@ export function buildSpecialAreas(opts: SpecialAreaOptions): { meshes: Mesh[]; r
       const z = isOuter && Math.abs(offsetZ - BEACON.z) < 7
         ? BEACON.z + (offsetZ < BEACON.z ? -7 : 7) : offsetZ;
       const x = isOuter ? rng.range(921, 928) : rng.range(895, 900);
-      props.add('umbrella', x, 0, z, Math.PI / 2 + rng.range(-0.44, 0.44), rng.range(0.93, 1.18), rng.pick(umbrellaColors));
+      const clearZ = z >= -253 && z <= -229 ? (z < -241 ? -254 : -227) : z;
+      props.add('umbrella', x, 0, clearZ, Math.PI / 2 + rng.range(-0.44, 0.44), rng.range(0.93, 1.18), rng.pick(umbrellaColors));
     }
     buildBeachPier(ctx, rng, W.seabedDepth);
 

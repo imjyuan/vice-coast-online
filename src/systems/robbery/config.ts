@@ -9,5 +9,5 @@ export const RobberyConfig = {
   shotCut: 0.4,
   /** ...at most this many times. */
   maxShots: 2,
-  clerkLines: ['"Take it, take it all!"', '"Please, I have a cat!"', '"The safe is on a timer, I swear!"', '"Just don\'t shoot, man."'],
+  clerkLines: ['拿去吧，全都给你！', '我家里还有只猫等着我呢！', '保险柜有延时锁，真的！', '别开枪，我配合。'],
 } as const;
