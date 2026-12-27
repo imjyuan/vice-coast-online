@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "offline": "node scripts/offline.mjs",
     "server": "node server/standalone.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -19,7 +20,8 @@
     "smoke:doors": "node scripts/smoke-doors.mjs",
     "smoke:duo": "node scripts/smoke-duo.mjs",
     "smoke:explore": "node scripts/smoke-explore.mjs",
-    "smoke:beacon": "node scripts/smoke-beacon.mjs"
+    "smoke:beacon": "node scripts/smoke-beacon.mjs",
+    "smoke:download": "node scripts/smoke-download.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.20.0",

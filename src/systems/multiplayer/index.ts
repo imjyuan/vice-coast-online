@@ -4,6 +4,7 @@ import type { Game } from '../../core/Game';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 import { FreemodeWorldFx } from './FreemodeWorldFx';
 import { MultiplayerPanel } from './MultiplayerPanel';
+import { relayHint } from './invites';
 import {
   dist2D,
   getModeMeta,
@@ -131,7 +132,8 @@ export class MultiplayerSystem implements GameSystem {
 
     // Auto-connect if launched via an invite link `?room=XXXX`
     if (urlRoom) {
-      this.connect(this.room, this.playerName);
+      if (relayHint(location, this.serverUrl)) this.openLobby();
+      else this.connect(this.room, this.playerName);
     }
   }
 
@@ -220,6 +222,7 @@ export class MultiplayerSystem implements GameSystem {
         this.syncPlayers(msg.players);
         this.activeEvent = msg.event;
         this.panel.updateConnection('connected', this.room, msg.players.length, this.pingMs);
+        this.panel.roomReady();
         this.game.ui?.notify(`已进入联机房间 ${msg.room}（按 O 发起联机玩法，按 T 聊天）`, 'info');
         break;
       }

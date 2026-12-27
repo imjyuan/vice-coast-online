@@ -28,6 +28,7 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.wasm': 'application/wasm',
   '.glb': 'model/gltf-binary',
+  '.bin': 'application/octet-stream',
   '.gltf': 'model/gltf+json',
   '.webp': 'image/webp',
   '.png': 'image/png',

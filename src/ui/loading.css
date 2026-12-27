@@ -1,35 +1,125 @@
 #loading {
+  --inset: max(7vw, 26px);
+  --measure: min(390px, calc(100vw - var(--inset) * 2));
   position: fixed;
   inset: 0;
   z-index: 1000;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  align-items: center;
-  gap: 20px;
-  background: radial-gradient(ellipse at 70% 115%,#813c56,transparent 68%), linear-gradient(165deg,#07152b,#1e2544);
+  align-items: flex-start;
+  box-sizing: border-box;
+  padding: 0 var(--inset) 8vh;
+  background:
+    linear-gradient(0deg,#080d22dc,transparent 26%),
+    linear-gradient(90deg,#0c102bf5,#0c102baf 28%,transparent 71%),
+    #152448 url('./start-coast.webp') center center / cover;
   color: #fff4e8;
-  font: 500 14px "Microsoft YaHei", sans-serif;
-  letter-spacing: .08em;
+  font: 500 14px/1.5 "Microsoft YaHei", "PingFang SC", sans-serif;
+  letter-spacing: .04em;
 }
+#loading .load-mark {
+  display: flex;
+  align-items: center;
+  gap: .58em;
+  color: #fff3d8;
+  font: italic 900 clamp(15px,2vw,31px)/1 Impact, "Arial Narrow", sans-serif;
+  letter-spacing: .15em;
+}
+#loading .load-mark::before {
+  content: '';
+  width: 1.75em;
+  height: 1.75em;
+  border-radius: 50%;
+  background: linear-gradient(#ffea8d,#ff8a6f 48%,#ff427b 85%);
+  mask-image: linear-gradient(#000 48%,transparent 48% 52%,#000 52% 62%,transparent 62% 67%,
+    #000 67% 75%,transparent 75% 81%,#000 81% 87%,transparent 87% 93%,#000 93%);
+}
+#loading .load-mark b { color: #7af5df }
 #loading strong {
-  font: italic 900 clamp(26px,6vw,56px)/1 Impact, sans-serif;
-  letter-spacing: .06em;
+  margin: .08em 0 .61em -.045em;
+  font-size: clamp(51px,min(8.4vw,15vh),154px);
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: .018em;
+  -webkit-text-stroke: .018em;
+  white-space: nowrap;
+  transform: skew(-9deg);
+  color: #fff7e4;
+  text-shadow: -.017em .047em #f95b72, -.038em .087em #76264c, 0 .13em .2em #180b32b3;
+}
+#loading .load-label {
+  width: var(--measure);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: clamp(12px,1.15vw,16px);
+  font-weight: 600;
+  text-shadow: 0 2px 4px #000b;
+}
+#loading .load-amount {
+  flex-shrink: 0;
+  font: bold 13px/1.2 "Consolas", monospace;
+  color: #95ffeb;
+  letter-spacing: 0;
 }
 #loading progress {
   appearance: none;
-  width: min(360px,78vw);
-  height: 4px;
+  margin-top: 12px;
+  width: var(--measure);
+  height: 5px;
   border: none;
   background: #ffffff29;
   accent-color: #78f9e5;
 }
 #loading progress::-webkit-progress-bar { background: #ffffff18 }
 #loading progress::-webkit-progress-value { background: linear-gradient(90deg,#ff7e77,#ffda97,#78f9e5) }
+#loading progress:indeterminate {
+  background: linear-gradient(90deg,#f3eacf30 35%, #75efda 50%,#f3eacf30 65%) 100% 0 / 300% 100%;
+  animation: port-light 1.85s linear infinite;
+}
+@keyframes port-light { 100% { background-position-x: -50% } }
+#loading .load-help {
+  position: absolute;
+  bottom: 5.5vh;
+  left: var(--inset);
+  display: flex;
+  flex-wrap: wrap;
+  gap: clamp(14px,2.4vw,36px);
+  font-size: 13px;
+  text-shadow: 0 2px 4px #080d22;
+}
+#loading kbd {
+  display: inline-block;
+  margin-right: 7px;
+  padding: 3px 6px;
+  color: #a3fff0;
+  border: 1px solid #9af5e989;
+  border-radius: 3px;
+  font: 700 12px/1.1 Arial,sans-serif;
+}
 #loading button {
   cursor: pointer;
+  margin-top: 20px;
   padding: 10px 24px;
   border: 0;
+  border-radius: 3px;
   color: #142347;
   background: #78f9e5;
+  font: inherit;
+  font-weight: 700;
+}
+@media (max-aspect-ratio: 4/5) {
+  #loading { background-position: center,center,82% center }
+  #loading::before { content:''; position: absolute; inset:0; z-index:-1; background:#090e30a1 }
+  #loading .load-help { font-size: 11px; gap: 11px }
+  #loading .load-amount { font-size: 11px }
+}
+@media (max-height: 340px) {
+  #loading .load-help { display:none }
+  #loading { padding-bottom:0 }
+}
+@media (prefers-reduced-motion: reduce) {
+  #loading progress:indeterminate { animation: none; background-position-x: 50% }
 }

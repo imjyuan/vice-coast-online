@@ -197,6 +197,13 @@ try {
   await press(a, 'o');
   await a.evaluate(() => mp.disconnect());
   await b.waitForFunction(() => !mp.avatars.size && mp.latestPlayers.size === 1);
+  await press(a, 'o');
+  const fields = a.locator('.mp-connect-row input');
+  await fields.nth(0).fill('Alice');
+  await fields.nth(1).fill('COAST7');
+  await a.locator('.mp-mode-card .mp-btn').first().click();
+  await both(p => p.waitForFunction(() => mp.activeEvent?.mode === 'koth' && mp.latestPlayers.size === 2));
+  console.log('Starting a room event on the join acknowledgement OK');
   for (const page of pages) assert.deepEqual(await page.evaluate(() => g.debug.errors), []);
   assert.deepEqual(errors, []);
   console.log('Camera lock, lobby and disconnect OK');

@@ -313,7 +313,14 @@ export class UiSystem implements GameSystem, IUiPeer {
 
   /** Browsers swallow Esc while the pointer is locked; losing the lock is our pause signal. */
   private readonly onPointerLockChange = (): void => {
-    if (document.pointerLockElement) return;
+    if (document.pointerLockElement) {
+      // A map or game can request a lock just before another menu opens.
+      // A grant arriving after that menu must not capture its clicks.
+      if (document.pointerLockElement === this.game.canvas && (this.isModal || this.paused)) {
+        this.releasePointer();
+      }
+      return;
+    }
     if (this.expectUnlock || this.game.input.unlockRequested) {
       this.expectUnlock = false;
       this.game.input.unlockRequested = false;

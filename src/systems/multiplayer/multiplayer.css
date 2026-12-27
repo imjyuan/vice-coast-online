@@ -390,3 +390,20 @@
   color: #8fa5be;
   line-height: 1.5;
 }
+
+.mp-card { box-sizing: border-box }
+.mp-field { min-width: 0; flex: 1 1 120px }
+.mp-field:nth-child(3) { flex: 1.6 1 180px }
+.mp-field input { min-width: 0; width: 100%; box-sizing: border-box }
+.mp-hint { color: #b8c8dc; font-size: 12px }
+@media (max-width: 700px) {
+  .mp-card { padding: 14px; max-height: 92vh }
+  .mp-title { font-size: 16px }
+  .mp-close-btn { flex-shrink: 0 }
+  .mp-modes-grid { grid-template-columns: minmax(0, 1fr) }
+  .mp-field:nth-child(3) { flex-basis: 100% }
+  .mp-connect-row { padding: 10px }
+  .mp-connect-row .mp-btn { flex: 1 1 110px }
+  .mp-player-row, .mp-player-meta { flex-wrap: wrap }
+  .mp-player-meta strong { overflow-wrap: anywhere }
+}

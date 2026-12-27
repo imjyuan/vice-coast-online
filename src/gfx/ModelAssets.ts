@@ -1,3 +1,4 @@
+import { catalog, ModelTransfer, type TransferProgress } from './ModelTransfer';
 import { loadDetailLevels } from './DetailLevels';
 import { assetUrl } from './assetUrl';
 import { MeshoptDecoder } from 'meshoptimizer';
@@ -20,15 +21,22 @@ const mergedCache = new Map<ModelAssetKey, BufferGeometry>();
 
 const startupModels = Object.keys(MODEL_PATHS) as ModelAssetKey[];
 
-/** Reports completed model slots, including unavailable assets. */
-export async function preloadModels(onProgress?: (completed: number, total: number) => void): Promise<void> {
+const transfer = new ModelTransfer();
+
+/** Track network bytes separately from scene and skeleton decoding. */
+export async function preloadModels(
+  onProgress?: (completed: number, total: number) => void, onDownload?: TransferProgress,
+): Promise<void> {
   if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+  if (catalog) await transfer.download(Object.values(catalog).flat(), onDownload);
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   const load = async (key: ModelAssetKey): Promise<void> => {
     if (loadedModels.has(key)) return;
     try {
-      const gltf = await loader.loadAsync(assetUrl(MODEL_PATHS[key]));
+      const gltf = catalog
+        ? await loader.parseAsync(transfer.unpack(catalog[key]), '')
+        : await loader.loadAsync(assetUrl(MODEL_PATHS[key]));
       await loadDetailLevels(gltf);
       gltf.scene.updateMatrixWorld(true);
       loadedModels.set(key, gltf.scene);
@@ -56,6 +64,7 @@ export async function preloadModels(onProgress?: (completed: number, total: numb
     }
   };
   await Promise.all(Array.from({ length: 5 }, worker));
+  transfer.clear();
   if (!loadedModels.has('atelier')) throw new Error('Unable to load coastal scenery');
   // A missing secondary mesh can use Sol, but a missing bank cannot animate its cast.
   for (const key of MOTION_BANKS) {

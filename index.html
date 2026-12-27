@@ -7,12 +7,34 @@
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/src/ui/styles.css" />
     <link rel="stylesheet" href="/src/ui/loading.css" />
+    <script>
+      window.addEventListener('error', function (event) {
+        if (!(event.target instanceof HTMLScriptElement)) return;
+        const panel = document.getElementById('loading');
+        if (!panel || panel.querySelector('button')) return;
+        panel.querySelector('.load-status').textContent = '游戏脚本未加载，请检查网络';
+        const retry = document.createElement('button');
+        retry.textContent = '重新加载';
+        retry.onclick = function () { location.reload(); };
+        panel.append(retry);
+      }, true);
+    </script>
   </head>
   <body>
-    <div id="loading" role="status">
-      <strong>VICE COAST ONLINE</strong>
+    <div id="loading">
+      <div class="load-mark">VICE COAST <b>ONLINE</b></div>
+      <strong>罪恶海岸</strong>
+      <div class="load-label">
+        <span class="load-status" role="status">正在启动游戏</span>
+        <span class="load-amount"></span>
+      </div>
       <progress aria-label="游戏资源加载进度"></progress>
-      <span>正在启动游戏</span>
+      <div class="load-help">
+        <span><kbd>E</kbd>进门</span>
+        <span><kbd>I</kbd>电梯</span>
+        <span><kbd>M</kbd>地图</span>
+        <span><kbd>J</kbd>手册</span>
+      </div>
     </div>
     <canvas id="game"></canvas>
     <div id="ui"></div>

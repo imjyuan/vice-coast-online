@@ -94,10 +94,23 @@ await withGame(async (page, errors) => {
   await playing();
   // Switching to the story from a live session must not import the last room.
   await press('Escape');
+  // Unlocking the pointer is asynchronous. Wait until the browser can target
+  // the actual menu before sending the next click, including on slow GPUs.
+  await page.waitForFunction(() => !document.pointerLockElement && window.__game.ui.isPaused);
+  // Exercise a delayed lock grant after the pause UI has taken control.
+  await page.evaluate(async () => {
+    const canvas=window.__game.canvas;
+    try { await canvas.requestPointerLock(); } catch { /* some browsers require a new gesture */ }
+  });
+  await frames(4);
+  assert(await page.evaluate(() => !document.pointerLockElement && window.__game.ui.isPaused));
   await page.locator('.pause .menu-button').filter({hasText:'返回主菜单'}).click();
-  await Promise.all([page.waitForEvent('load'),button('继续剧情')]);
-  await ready();
-  await page.waitForFunction(() => window.__game.missions.active==='m1');
+  await page.locator('.title:not([hidden])').waitFor();
+  await frames(3);
+  await button('继续剧情');
+  // Check the resumed slot and mission before asserting restored state.
+  await page.waitForFunction(() => window.__GAME_READY__ && !document.getElementById('loading') &&
+    window.__game.save.activeSlot === 'main' && window.__game.missions.active === 'm1', null, {timeout:120000});
   assert.deepEqual(await page.evaluate(() => {
     const g = window.__game;
     return [g.save.activeSlot,g.player.entity.medkits,g.interiors.current,g.interiors.life.journal.homes.size];

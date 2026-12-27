@@ -1,5 +1,6 @@
 import { el, setText, setVisible } from '../../ui/dom';
 import './multiplayer.css';
+import { inviteText, needsRelay, relayHint } from './invites';
 import {
   getModeMeta,
   ONLINE_MODES,
@@ -59,6 +60,7 @@ export class MultiplayerPanel {
   private lastConn: ConnectionState = 'disconnected';
   private lastRoom = 'VICE01';
   private lastPing = 0;
+  private queuedEvent: OnlineModeId | null = null;
 
   constructor(
     initialRoom: string,
@@ -139,11 +141,17 @@ export class MultiplayerPanel {
     this.roomInput.maxLength = 12;
     roomField.appendChild(this.roomInput);
 
-    const serverField = el('label', 'mp-field', location.hostname.endsWith('.github.io') ? '公网服务器（需填写 wss:// 地址）' : '公网服务器（留空使用当前站点）');
+    const offline = location.protocol === 'file:';
+    const required = needsRelay(location);
+    const serverField = el('label', 'mp-field', required ? '联机中继地址（必填）' : '联机中继地址（默认使用当前站点）');
     this.serverInput = document.createElement('input');
     this.serverInput.value = initialServerUrl;
-    this.serverInput.placeholder = location.hostname.endsWith('.github.io') ? 'wss://…' : '默认自动 (支持 wss:// 公网地址)';
-    this.serverInput.style.width = '220px';
+    this.serverInput.placeholder = required ? 'wss://你的域名/ws' : '留空使用当前服务器';
+    this.serverInput.addEventListener('input', () => this.serverInput.setCustomValidity(''));
+    const validServer = () => {
+      this.serverInput.setCustomValidity(relayHint(location, this.serverInput.value.trim()));
+      return this.serverInput.reportValidity();
+    };
     serverField.appendChild(this.serverInput);
 
     this.connectBtn = el('button', 'mp-btn', '加入联机房间');
@@ -151,27 +159,28 @@ export class MultiplayerPanel {
       if (this.lastConn === 'connected' || this.lastConn === 'connecting') {
         this.cb.onDisconnect();
       } else {
+        if (!validServer()) return;
         const room = sanitizeRoomCode(this.roomInput.value);
         const name = sanitizePlayerName(this.nameInput.value);
-        const serverUrl = this.serverInput.value.trim();
         this.roomInput.value = room;
         this.nameInput.value = name;
-        this.cb.onConnect(room, name, serverUrl || undefined);
+        this.cb.onConnect(room, name, this.serverInput.value.trim());
       }
     });
 
-    this.copyLinkBtn = el('button', 'mp-btn secondary', '复制邀请链接');
-    this.copyLinkBtn.addEventListener('click', () => {
+    const copyLabel = offline ? '复制房间号' : '复制邀请链接';
+    this.copyLinkBtn = el('button', 'mp-btn secondary', copyLabel);
+    this.copyLinkBtn.addEventListener('click', async () => {
+      if (!offline && !validServer()) return;
       const room = sanitizeRoomCode(this.roomInput.value);
-      const serverUrl = this.serverInput.value.trim();
-      const wsQuery = serverUrl ? `&ws=${encodeURIComponent(serverUrl)}` : '';
-      const url = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(room)}${wsQuery}&notitle=1`;
-      void navigator.clipboard?.writeText(url);
-      const prev = this.copyLinkBtn.textContent;
-      this.copyLinkBtn.textContent = '已复制链接！';
-      setTimeout(() => {
-        this.copyLinkBtn.textContent = prev ?? '复制邀请链接';
-      }, 1500);
+      const value = inviteText(location, room, this.serverInput.value.trim());
+      try {
+        await navigator.clipboard.writeText(value);
+        this.copyLinkBtn.textContent = offline ? '房间号已复制' : '邀请已复制';
+      } catch {
+        window.prompt(offline ? '请手动复制房间号' : '请手动复制邀请链接', value);
+      }
+      setTimeout(() => { this.copyLinkBtn.textContent = copyLabel; }, 1600);
     });
 
     connRow.append(nameField, roomField, serverField, this.connectBtn, this.copyLinkBtn);
@@ -196,11 +205,12 @@ export class MultiplayerPanel {
       const launch = el('button', 'mp-btn', `发起【${mode.name}】`);
       launch.addEventListener('click', () => {
         if (this.lastConn !== 'connected') {
+          if (!validServer()) return;
           const room = sanitizeRoomCode(this.roomInput.value);
           const name = sanitizePlayerName(this.nameInput.value);
           const serverUrl = this.serverInput.value.trim();
-          this.cb.onConnect(room, name, serverUrl || undefined);
-          setTimeout(() => this.cb.onStartEvent(mode.id), 450);
+          if (this.lastConn !== 'connecting') this.cb.onConnect(room, name, serverUrl);
+          this.queuedEvent = mode.id;
         } else {
           this.cb.onStartEvent(mode.id);
         }
@@ -216,18 +226,20 @@ export class MultiplayerPanel {
     playersHeader.appendChild(this.playersCountEl);
     this.playersListEl = el('div', 'mp-players-list');
 
-    const hint = el(
-      'div',
-      'mp-hint',
-      '提示：点击「复制邀请链接」在新浏览器标签页或同局域网设备上打开即可立刻多人同屏联机！游戏中按 O 打开/关闭联机大厅，按 T 发送房间聊天，支持 PvP 枪战/格斗伤害同步、驾车同步与全部 4 种自由模式联机玩法。',
-    );
-
+    const hint = el('div', 'mp-hint', offline
+      ? '离线文件只复制房间号。联机时和朋友填写同一个中继地址和房间号。按 T 聊天。'
+      : required
+        ? '此站点提供游戏网页。联机需要另行部署中继，填入 WSS 地址后再复制邀请链接。按 T 聊天。'
+        : '同一局域网内请用主机的网络地址打开游戏。加入同一房间后按 T 聊天，按 O 切换大厅。');
     card.append(header, connRow, modesHeader, modesGrid, playersHeader, this.playersListEl, hint);
     this.modalEl.appendChild(card);
 
     // Prevent key events inside inputs from leaking into game controls
     for (const inp of [this.nameInput, this.roomInput, this.serverInput]) {
-      inp.addEventListener('keydown', (e) => e.stopPropagation());
+      inp.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') { e.preventDefault(); inp.blur(); this.setModalOpen(false); }
+      });
     }
 
     document.body.append(this.badgeEl, this.bannerEl, this.chatWrap, this.modalEl);
@@ -254,6 +266,12 @@ export class MultiplayerPanel {
     this.cb.onChatToggle(open);
   }
 
+  roomReady(): void {
+    const mode = this.queuedEvent;
+    this.queuedEvent = null;
+    if (mode) this.cb.onStartEvent(mode);
+  }
+
   updateConnection(state: ConnectionState, room: string, playerCount: number, pingMs: number): void {
     this.lastConn = state;
     this.lastRoom = room;
@@ -269,6 +287,7 @@ export class MultiplayerPanel {
       this.connectBtn.textContent = '取消连接';
       this.connectBtn.className = 'mp-btn secondary';
     } else {
+      this.queuedEvent = null;
       setText(this.badgeText, '单机模式 · 按 O 开启联机');
       this.connectBtn.textContent = '加入联机房间';
       this.connectBtn.className = 'mp-btn';
