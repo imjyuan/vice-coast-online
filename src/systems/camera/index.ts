@@ -174,7 +174,7 @@ export class CameraSystem implements GameSystem {
         break;
       case 'aim': {
         this.aimBlend = Math.min(1, this.aimBlend + dt / 0.25);
-        this.computeThirdPerson(C.aim.distance, C.aim.offsetX, C.aim.height, 0);
+        this.computeThirdPerson(C.aim.distance, Math.min(C.aim.offsetX, .51 * this.three.aspect), C.aim.height, 0);
         stiffness = C.aim.stiffness;
         targetFov = MathUtils.lerp(C.aim.fovStart, C.aim.fovEnd, this.aimBlend);
         break;
@@ -262,8 +262,18 @@ export class CameraSystem implements GameSystem {
       // A fixed offset puts the actor beyond the left edge of a portrait viewport.
       offsetX = (onDeck ? .37 : .562) * MathUtils.smoothstep(this.three.aspect, .46, 1.4);
     }
+    // Keep the muzzle to the right of the silhouette even when hip firing.
+    // The normal camera spring handles the transition on equip / holster.
+    const armed = this.mode === 'thirdPerson' && t.kind === 'onFoot' && this.game.systems.has('player')
+      && this.game.player.entity.rig.actor.armed;
+    if (armed) {
+      const shoulder = this.game.state.interior || onDeck || stair ? .61 : .87;
+      offsetX = Math.max(offsetX, shoulder * MathUtils.clamp(this.three.aspect, .43, 1));
+    }
     if (offsetX !== 0) {
       this.right(this.dir);
+      // Do not shift the pivot through a nearby wall or parked vehicle.
+      if (armed || this.mode === 'aim') offsetX = Math.min(offsetX, this.collisionDistance(offsetX, 0));
       this.pivot.addScaledVector(this.dir, offsetX);
     }
     const cp = Math.cos(this.pitch);
@@ -317,7 +327,7 @@ export class CameraSystem implements GameSystem {
   }
 
   /** Raycast from the pivot along the camera offset; returns the max safe distance. */
-  private collisionDistance(distance: number): number {
+  private collisionDistance(distance: number, minimum = .5): number {
     const player = this.game.systems.has('player') ? this.game.player.entity : undefined;
     // While driving, the player's own car must not push the camera in.
     const exclude = player?.mounted ? player.mounted.vehicle : player;
@@ -326,7 +336,7 @@ export class CameraSystem implements GameSystem {
       exclude,
     });
     if (!hit) return distance;
-    return Math.max(0.5, hit.toi - C.collisionRadius);
+    return Math.max(minimum, hit.toi - C.collisionRadius);
   }
 
   debugActions = {

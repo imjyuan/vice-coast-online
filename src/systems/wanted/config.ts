@@ -1,5 +1,19 @@
 /** Wanted-system tunables. Units: meters, seconds. */
 export const WantedConfig = {
+  escalation: {
+    // Hits, casualties and a vehicle explosion in one burst form one incident.
+    incidentGap: 2,
+    forgetAfter: 16,
+    // Indexed by *current* stars. Only a fresh serious offence can advance a tier.
+    stages: [
+      null,
+      { seconds: 10, points: 1 },
+      { seconds: 14, points: 2 },
+      { seconds: 18, points: 3 },
+      { seconds: 24, points: 4 },
+      { seconds: 30, points: 5 },
+    ],
+  },
   witness: {
     /** Civilian witness radius for quiet / loud crimes. */
     civilianRadius: 25,

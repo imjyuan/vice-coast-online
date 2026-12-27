@@ -186,8 +186,8 @@ export interface IPed extends Entity, IDamageable {
   /** Walk/run toward a world point at `speedMs`; stops within 0.3 m. */
   moveToward(target: V3, speedMs: number): void;
   stop(): void;
-  /** Turn to face a world point (does not move). */
-  face(target: V3): void;
+  /** Track a world point. Armed tracking keeps the torso on target while strafing. */
+  face(target: V3, aiming?: boolean): void;
   /** Swap to a dynamic body and apply an impulse (world units, kg·m/s). */
   ragdoll(impulse: V3): void;
   enterVehicle(vehicle: IVehicle, seat?: number): boolean;

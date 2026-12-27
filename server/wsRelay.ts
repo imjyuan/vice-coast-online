@@ -1,4 +1,4 @@
-import { playerState } from './playerState.mjs';
+import { playerState, visualShot } from './playerState.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
@@ -160,13 +160,8 @@ export class RoomManager {
         break;
       }
       case 'shoot': {
-        this.broadcastExcept(room, peer.id, {
-          type: 'shoot',
-          shooterId: peer.id,
-          origin: msg.origin,
-          direction: msg.direction,
-          weaponId: msg.weaponId,
-        });
+        const shot = visualShot(msg);
+        if (shot) this.broadcastExcept(room, peer.id, { type: 'shoot', shooterId: peer.id, ...shot });
         break;
       }
       case 'hit': {

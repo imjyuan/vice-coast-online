@@ -60,28 +60,95 @@ describe('crime table', () => {
     expect(b.m.state).toBe('active');
   });
 
-  it('applies the table values and caps at 6', () => {
-    const { m } = make();
-    m.reportCrime('rob_store', ORIGIN, NONE);
-    expect(m.level).toBe(2);
-    m.reportCrime('kill_cop', ORIGIN, NONE);
-    expect(m.level).toBe(4);
-    m.reportCrime('explosion', ORIGIN, NONE);
-    expect(m.level).toBe(6);
-    m.reportCrime('kill_cop', ORIGIN, NONE);
-    expect(m.level).toBe(MAX_WANTED_LEVEL);
+  it('keeps a mixed burst at one star in any order, even for an entire crowd', () => {
+    const crimes = ['shot_fired', 'kill_ped', 'kill_cop', 'explosion', 'kill_swat'] as const;
+    for (const first of crimes) {
+      const { m, log } = make();
+      m.reportCrime(first, ORIGIN, COP);
+      for (let i = 0; i < 100; i++) {
+        const r = m.reportCrime(crimes[i % crimes.length], ORIGIN, COP);
+        expect(r).toEqual({ counted: true, starsAdded: 0 });
+        m.tick(DT, ORIGIN, true);
+      }
+      expect(log.stars).toEqual([1]);
+      expect(m.level).toBe(1);
+      expect(m.heat).toBeLessThanOrEqual(5);
+    }
   });
 
-  it('shot_fired while wanted resets the timer but adds no star; kill_ped adds 2', () => {
+  it('advances only one tier at a time under sustained heavy fire and caps at six', () => {
+    const { m, log } = make();
+    m.reportCrime('shot_fired', ORIGIN, CIVILIAN);
+    const raised: number[] = [];
+    for (let t = 1; t <= 120; t++) {
+      run(m, 1, ORIGIN, true);
+      const r = m.reportCrime('kill_cop', ORIGIN, COP);
+      m.reportCrime('explosion', ORIGIN, COP);
+      if (r.starsAdded) raised.push(t);
+    }
+    expect(raised).toEqual([10, 24, 42, 66, 96]);
+    expect(m.level).toBe(MAX_WANTED_LEVEL);
+    expect(log.stars).toEqual([1, 1, 1, 1, 1, 1]);
+  });
+
+  it('gunfire renews pursuit without promoting, even if a burst already earned enough points', () => {
     const { m } = make();
     m.reportCrime('shot_fired', ORIGIN, CIVILIAN);
     run(m, 5);
-    expect(m.evasion).toBeGreaterThan(0);
-    m.reportCrime('shot_fired', ORIGIN, NONE);
-    expect(m.level).toBe(1);
-    expect(m.evasion).toBe(0);
     m.reportCrime('kill_ped', ORIGIN, NONE);
+    for (let i = 0; i < 30; i++) {
+      run(m, 5);
+      expect(m.evasion).toBeGreaterThan(0);
+      m.reportCrime('shot_fired', ORIGIN, NONE);
+      expect(m.evasion).toBe(0);
+      expect(m.level).toBe(1);
+    }
+    expect(m.reportCrime('kill_ped', ORIGIN, COP).starsAdded).toBe(1);
+    expect(m.state).toBe('active');
+  });
+
+  it('requires distinct incidents at high stars and forgets old pressure during a lull', () => {
+    const { m } = make();
+    m.setLevel(5);
+    run(m, 30, ORIGIN, true);
+    for (let i = 0; i < 15; i++) m.reportCrime('kill_cop', ORIGIN, COP);
+    run(m, 2, ORIGIN, true);
+    m.reportCrime('kill_cop', ORIGIN, COP);
+    expect(m.level).toBe(5);
+    run(m, WantedConfig.escalation.forgetAfter + 1, ORIGIN, true);
+    m.reportCrime('kill_cop', ORIGIN, COP);
+    run(m, 2, ORIGIN, true);
+    m.reportCrime('kill_swat', ORIGIN, COP);
+    expect(m.level).toBe(5);
+    run(m, 2, ORIGIN, true);
+    m.reportCrime('kill_ped', ORIGIN, COP);
+    expect(m.level).toBe(6);
+  });
+
+  it('starts a fresh stage after a reset, phone report, or mission override', () => {
+    const { m } = make();
+    run(m, 60);
+    m.reportedByPhone(ORIGIN);
+    m.reportCrime('kill_cop', ORIGIN, COP);
+    expect(m.level).toBe(1);
+    m.reportCrime('hit_cop', ORIGIN, COP);
+    m.clear('respawned');
+    expect(m.reportCrime('hit_cop', ORIGIN, NONE).counted).toBe(true);
+    m.setLevel(5);
+    run(m, 30, ORIGIN, true);
+    m.reportCrime('kill_cop', ORIGIN, COP);
+    run(m, 2, ORIGIN, true);
+    m.reportCrime('kill_cop', ORIGIN, COP);
+    m.clear('loaded');
+    m.setLevel(3, 'searching');
+    m.reportCrime('explosion', ORIGIN, COP);
     expect(m.level).toBe(3);
+    expect(m.state).toBe('active');
+    run(m, 19, ORIGIN, true);
+    m.reportCrime('kill_cop', ORIGIN, COP);
+    expect(m.level).toBe(3);
+    m.setLevel(9);
+    expect(m.level).toBe(MAX_WANTED_LEVEL);
   });
 
   it('honours per-crime cooldowns (ramming a cruiser)', () => {

@@ -95,7 +95,8 @@ export function explodeVehicle(game: Game, v: Vehicle): void {
   v.body.applyImpulse({ x: 0, y: v.archetype.mass * 3.5, z: 0 }, true);
   v.wreckTimer = 0;
   game.events.emit('vehicle:exploded', { vehicle: v, position: { x: pos.x, y: pos.y, z: pos.z } });
-  if (byPlayer) game.events.emit('crime:committed', { type: 'explosion', position: { x: pos.x, y: pos.y, z: pos.z }, actor: 'player', loud: true });
+  // DamageSystem.explode already reports its own blast, including chained explosions.
+  if (byPlayer && !damage) game.events.emit('crime:committed', { type: 'explosion', position: { x: pos.x, y: pos.y, z: pos.z }, actor: 'player', loud: true });
 }
 
 function applyFallbackRadiusDamage(game: Game, v: Vehicle, pos: Vector3, source: Entity | 'player'): void {

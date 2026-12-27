@@ -236,7 +236,7 @@ export class CivilianBrain implements PedBrain {
         tmp.copy(ped.position).sub(target).setY(0).normalize().multiplyScalar(5).add(ped.position);
         ped.moveToward(tmp, this.type.walkSpeed * 1.5);
       } else ped.stop();
-      ped.face(target);
+      ped.face(target, true);
       this.fireTimer -= dt;
       if (this.fireTimer <= 0) {
         this.fireTimer = C.fight.fireInterval;

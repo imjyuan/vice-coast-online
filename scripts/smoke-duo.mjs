@@ -204,6 +204,65 @@ try {
   await a.locator('.mp-mode-card .mp-btn').first().click();
   await both(p => p.waitForFunction(() => mp.activeEvent?.mode === 'koth' && mp.latestPlayers.size === 2));
   console.log('Starting a room event on the join acknowledgement OK');
+  // Two independent WebGL clients. Hold aim, then fire a single real rifle
+  // round and compare the spectator's muzzle and impact to both source frames.
+  await both((p, j) => p.evaluate(j => {
+    g.player.teleport({ x: 922, y: .12, z: j ? 125 : 132 }, Math.PI / 2, false);
+    g.camera.setOrbit(-Math.PI / 2, .075);
+    g.camera.snap();
+    g.debug.run('wanted.clear');
+    g.debug.run('police.clear');
+  }, j));
+  await frames(a, 15);
+  await a.evaluate(() => {
+    g.weapons.give('rifle', 60);
+    g.weapons.equip('rifle');
+    g.input.setAim(true);
+  });
+  await b.waitForFunction(() => {
+    const av = other();
+    return av?.root.visible && av.actor.state === 'aim' && av.state.weaponId === 'rifle'
+      && Number.isFinite(av.state.aimPitch) && av.actor.root.getObjectByName('rifle_Tip');
+  });
+  await b.evaluate(() => {
+    const av = other(), particles = g.particles;
+    const update = particles.update.bind(particles);
+    particles.update = dt => {
+      update(dt);
+      if (!av.actor.firing || !particles.tracerCount || window.observed) return;
+      const tip = av.actor.root.getObjectByName('rifle_Tip');
+      const point = tip.getWorldPosition(av.pos.clone());
+      const shot = particles.tracers.pool.find(t => t.age === 0 && point.distanceTo(t.from) < .01);
+      if (!shot) return;
+      window.observed = { positionError: point.distanceTo(shot.from), end: shot.to.toArray(),
+        direction: tip.getWorldDirection(point).toArray(), flash: particles.flash.active };
+      particles.update = update;
+    };
+  });
+  const shot = await a.evaluate(() => {
+    let actual;
+    const off = g.events.on('weapon:fired', e => {
+      if (e.shooter !== 'player') return;
+      actual = { direction: e.direction, end: e.end };
+    });
+    g.weapons.fireOnce();
+    off();
+    return actual;
+  });
+  assert(shot?.end);
+  await b.waitForFunction(() => window.observed);
+  const seen = await b.evaluate(() => window.observed);
+  assert(seen.flash && seen.positionError < .001);
+  for (const [i, key] of ['x','y','z'].entries()) {
+    assert(Math.abs(seen.end[i] - shot.end[key]) < .001, 'network trail missed the shot endpoint');
+    assert(Math.abs(seen.direction[i] - shot.direction[key]) < .005, 'spectator muzzle points away from shot');
+  }
+  await a.evaluate(() => {
+    g.input.setAim(false);
+    g.weapons.equip('fists');
+  });
+  await b.waitForFunction(() => !other().actor.root.getObjectByName('rifle_Tip') && other().actor.state !== 'aim');
+  console.log('Synced aim, visible recoil, first-frame flash, true muzzle, impact and holstering OK');
   for (const page of pages) assert.deepEqual(await page.evaluate(() => g.debug.errors), []);
   assert.deepEqual(errors, []);
   console.log('Camera lock, lobby and disconnect OK');

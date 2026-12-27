@@ -24,7 +24,8 @@ export default async function police(game: Game): Promise<void> {
   };
 
   game.time.setHour(12);
-  player.teleport({ x: -20, y: 0, z: 120 }, Math.PI);
+  // Washington Ave has roads inside the dispatch ring, in both directions.
+  player.teleport({ x: 660, y: 0, z: 145 }, Math.PI);
   game.camera.setOrbit(player.heading + Math.PI, 0.25);
   game.weapons?.equip('fists');
   reset();
@@ -93,7 +94,7 @@ export default async function police(game: Game): Promise<void> {
   });
 
   await suite.check('level-1-cop-adjacent-busts-standing-player', async () => {
-    player.teleport({ x: -20, y: 0, z: 120 }, Math.PI);
+    player.teleport({ x: 918, y: 0, z: 120 }, Math.PI);
     await waitFrames(game, 2);
     let busted = false;
     let respawned: 'wasted' | 'busted' | null = null;

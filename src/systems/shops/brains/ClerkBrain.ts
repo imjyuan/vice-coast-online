@@ -53,7 +53,7 @@ export class ClerkBrain implements PedBrain {
 
     if (this.mode === 'hostile') {
       ped.state = 'fight';
-      ped.face(ctx.playerPosition);
+      ped.face(ctx.playerPosition, true);
       this.fireTimer -= dt;
       if (this.fireTimer <= 0 && ctx.playerDistance < 30) {
         if (shootPlayer(ped, ctx, 'shotgun', C.accuracy)) this.fireTimer = C.fireInterval;

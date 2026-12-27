@@ -116,6 +116,7 @@ export class MultiplayerSystem implements GameSystem {
           type: 'shoot',
           origin: e.origin,
           direction: e.direction,
+          end: e.end,
           weaponId: e.weaponId,
         });
         this.checkPvpHit(e.origin, e.direction, e.weaponId);
@@ -250,9 +251,11 @@ export class MultiplayerSystem implements GameSystem {
       }
       case 'shoot': {
         if ((this.latestPlayers.get(msg.shooterId)?.interior ?? null) !== this.game.state.interior) break;
-        this.game.particles?.emit('muzzleFlash', msg.origin, { direction: msg.direction });
+        const anchor = this.avatars.get(msg.shooterId)?.fire(msg.weaponId, msg.direction);
+        this.game.particles?.emit('muzzleFlash', msg.origin, { direction: msg.direction, anchor });
         this.game.particles?.emit('tracer', msg.origin, {
-          end: {
+          anchor, incoming: true,
+          end: msg.end ?? {
             x: msg.origin.x + msg.direction.x * 45,
             y: msg.origin.y + msg.direction.y * 45,
             z: msg.origin.z + msg.direction.z * 45,
@@ -392,6 +395,8 @@ export class MultiplayerSystem implements GameSystem {
             y: ent.chair?.y ?? ent.position.y,
             z: ent.chair?.z ?? ent.position.z,
             heading: ent.chair?.heading ?? ent.heading,
+            aimPitch: ent.aiming && this.game.weapons?.current !== 'fists'
+              ? Math.asin(this.game.viewCamera.getWorldDirection(this.tmpVec).y) : undefined,
             speed01: ent.moveSpeed01,
             forwardSpeed: veh?.state?.forwardSpeed,
             steer: veh?.steerVisual,

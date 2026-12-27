@@ -7,7 +7,7 @@
  *   npm run build
  *   npm run server
  */
-import { playerState } from './playerState.mjs';
+import { playerState, visualShot } from './playerState.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -264,7 +264,8 @@ function handleMsg(sock, send, msg) {
   } else if (msg.type === 'chat' && typeof msg.text === 'string' && msg.text.trim()) {
     chat(room, peer.id, peer.state.name, msg.text.trim().slice(0, 160), 'chat');
   } else if (msg.type === 'shoot') {
-    broadcastExcept(room, peer.id, { type: 'shoot', shooterId: peer.id, origin: msg.origin, direction: msg.direction, weaponId: msg.weaponId });
+    const shot = visualShot(msg);
+    if (shot) broadcastExcept(room, peer.id, { type: 'shoot', shooterId: peer.id, ...shot });
   } else if (msg.type === 'hit') {
     const t = room.peers.get(msg.targetId);
     if (t && t.id !== peer.id && t.state.alive && (t.state.interior ?? null) === (peer.state.interior ?? null)) {

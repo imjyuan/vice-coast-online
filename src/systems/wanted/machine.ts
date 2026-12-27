@@ -56,7 +56,10 @@ export class WantedMachine {
 
   private searchTime = 0;
   private readonly playerPos: V3 = { x: 0, y: 0, z: 0 };
-  private readonly cooldownUntil: Partial<Record<CrimeType, number>> = {};
+  private cooldownUntil: Partial<Record<CrimeType, number>> = {};
+  private stageStarted = 0;
+  private lastIncident = 0;
+  private severity = 0;
   private readonly scenePool: HotScene[] = [];
 
   constructor(private readonly hooks: WantedHooks) {}
@@ -137,6 +140,28 @@ export class WantedMachine {
 
   // --- Crimes ------------------------------------------------------------------------
 
+  private beginStage(): void {
+    this.stageStarted = this.lastIncident = this.time;
+    this.severity = 0;
+  }
+
+  /** Only count distinct incidents. Refresh sight and evasion for every valid
+   * report, even when no points or stars are due. Time alone never raises a star. */
+  private escalate(points: number): void {
+    const { stages, incidentGap, forgetAfter } = C.escalation;
+    const stage = stages[this.level];
+    if (!points || !stage) return;
+    const gap = this.time - this.lastIncident;
+    if (gap + 1e-6 < incidentGap) return;
+    if (gap > forgetAfter) this.severity = 0;
+    this.lastIncident = this.time;
+    this.severity += points;
+    if (this.severity >= stage.points && this.time - this.stageStarted + 1e-6 >= stage.seconds) {
+      this.level = Math.min(MAX_WANTED_LEVEL, this.level + 1);
+      this.beginStage();
+    }
+  }
+
   reportCrime(type: CrimeType, position: V3, witness: WitnessInfo): CrimeResult {
     const def = CRIME_TABLE[type];
     const until = this.cooldownUntil[type];
@@ -147,8 +172,12 @@ export class WantedMachine {
 
     const prevLevel = this.level;
     const prevState = this.state;
-    const stars = prevLevel === 0 ? def.stars : def.starsWhenWanted;
-    this.level = Math.min(MAX_WANTED_LEVEL, prevLevel + stars);
+    if (prevLevel === 0) {
+      this.level = def.stars;
+      this.beginStage();
+    } else {
+      this.escalate(def.severity);
+    }
     if (this.level === 0) return { counted: false, starsAdded: 0 };
 
     if (witness.copSaw) {
@@ -178,6 +207,7 @@ export class WantedMachine {
     const prevState = this.state;
     if (this.level === 0) {
       this.level = 1;
+      this.beginStage();
       this.heat = Math.min(C.heat.max, this.heat + C.heat.perStar);
       this.hooks.starsGained(1);
     }
@@ -201,6 +231,8 @@ export class WantedMachine {
     const prevLevel = this.level;
     const prevState = this.state;
     this.level = target;
+    this.beginStage();
+    this.cooldownUntil = {};
     this.state = state && state !== 'none' ? state : 'active';
     if (this.state === 'active') {
       this.lastSeenAt = this.time;
@@ -221,6 +253,8 @@ export class WantedMachine {
   clear(reason: string): void {
     const prevLevel = this.level;
     this.level = 0;
+    this.beginStage();
+    this.cooldownUntil = {};
     this.state = 'none';
     this.hasSearchCenter = false;
     this.searchRadius = 0;
@@ -278,6 +312,7 @@ export class WantedMachine {
         const prevLevel = this.level;
         const prevState = this.state;
         this.level = C.hotScene.reraiseLevel;
+        this.beginStage();
         this.state = 'searching';
         this.setSearchCenter(s.position);
         this.evasion = 0;

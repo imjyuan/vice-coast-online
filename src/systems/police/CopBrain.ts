@@ -107,7 +107,7 @@ export class CopBrain implements PedBrain {
 
   private combat(ped: IPed, player: V3, dist: number, dt: number): void {
     this.mode = 'combat';
-    ped.face(player);
+    ped.face(player, true);
     if (dist > K.chaseDistance || dist > K.standoffMax) {
       ped.moveToward(player, this.runSpeed);
     } else if (dist < K.standoffMin) {

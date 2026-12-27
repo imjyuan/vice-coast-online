@@ -46,7 +46,7 @@ export function stepPedMotion(ped: Ped, dt: number, controller: KinematicCharact
   }
 
   const hspeed = Math.hypot(vel.x, vel.z);
-  if (hspeed > 0.3) {
+  if (hspeed > 0.3 && !ped.aiming) {
     ped.heading = turnToward(ped.heading, Math.atan2(vel.x, vel.z), M.turnRate * dt);
   } else if (ped.facing) {
     const fx = ped.faceTarget.x - ped.currPos.x;

@@ -291,7 +291,7 @@ export class Player implements Entity, IDamageable {
     // Facing: toward movement (or camera yaw while aiming), limited turn rate.
     let targetHeading = this.heading;
     // Camera yaw 0 looks toward -Z while rig heading 0 faces +Z, hence the π offset.
-    if (this.aiming) targetHeading = input.cameraYaw + Math.PI;
+    if (this.aiming || this.rig.actor.firing) targetHeading = input.cameraYaw + Math.PI;
     else if (len > 0.01) targetHeading = Math.atan2(this.wantVel.x, this.wantVel.z);
     this.heading = turnToward(this.heading, targetHeading, P.turnRateRadPerSec * dt);
 
@@ -450,8 +450,9 @@ export class Player implements Entity, IDamageable {
     }
     if (this.board) this.board.position.y = 1.247 + .021 * Math.sin(this.game.time.elapsed * 3);
     this.quat.setFromAxisAngle(UP, this.heading);
+    this.pose.velocity = this.velocity;
     this.pose.speed01 = this.isAlive ? this.moveSpeed01 : 0;
-    const free = this.isAlive && !this.swimming && this.moveSpeed01 < .043 && !this.aiming && this.punchTimer <= 0;
+    const free = this.isAlive && !this.swimming && this.moveSpeed01 < .043 && !this.aiming && !this.rig.actor.firing && this.punchTimer <= 0;
     this.pose.gesture = this.sport ?? (this.board && this.swimming ? 'paddle' : this.pose.sitting ? 'lounge'
       : free && this.dancing > 0 ? 'dance' : free && this.greeting > 0 ? 'welcome' : undefined);
     this.pose.swimming = this.swimming && this.isAlive;
@@ -459,7 +460,11 @@ export class Player implements Entity, IDamageable {
     this.pose.jumping = !this.grounded && (this.coyoteTimer <= 0 || this.velocity.y > 0.6) && !this.swimming && this.isAlive;
     const isFists = !this.game.systems.has('weapons') || this.game.weapons?.current === 'fists';
     this.pose.blocking = this.aiming && isFists && this.isAlive && !this.swimming;
-    this.pose.aiming = this.aiming && !isFists && this.isAlive && !this.swimming;
+    this.pose.aiming = (this.aiming || this.rig.actor.firing) && !isFists && this.isAlive && !this.swimming;
+    if (this.pose.aiming) {
+      const dir = this.pose.aimDirection ??= new Vector3();
+      this.game.viewCamera.getWorldDirection(dir);
+    }
     this.pose.weaponId = this.isAlive && !this.swimming ? (this.game.weapons?.current ?? null) : null;
     this.pose.punch = this.isAlive && !this.swimming && this.punchTimer > 0 ? 1 - this.punchTimer / 0.28 : 0;
     this.pose.fallen = this.isAlive ? 0 : Math.min(1, (P.deathDuration - this.deathTimer) / 0.45);

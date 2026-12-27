@@ -1,4 +1,5 @@
-import { Group } from 'three';
+import { Group, type Object3D } from 'three';
+import type { V3 } from '../../core/entities';
 import type { PedTypeId } from '../../data/peds';
 import type { Ped } from '../../entities/Ped';
 import { CastActor, type CastMotion } from '../../gfx/CastActor';
@@ -40,7 +41,7 @@ function motionFor(ped: Ped): CastMotion {
   if (ped.state === 'idleGroup' && ((ped.stateTime + ped.id * 1.2) % 6.8) < 2.92) return 'talk';
   if (ped.pose.speed01 >= 0.6) return 'run';
   if (ped.pose.speed01 >= 0.08) return 'walk';
-  if (ped.isAlive && ped.weaponId && ped.weaponId !== 'fists' && (ped.pose.aiming || ped.isCop || ped.state === 'fight')) return 'aim';
+  if (ped.pose.aiming) return 'aim';
   return 'idle';
 }
 
@@ -86,6 +87,12 @@ export class PedRenderer {
     this.freeSlots.push(slot);
   }
 
+  fire(ped: Ped, id: string, direction: V3): Object3D | undefined {
+    const rig = this.rigged[ped.instanceIndex];
+    if (!rig?.root.visible || ped.handsUp) return;
+    return rig.actor.fire(id, direction);
+  }
+
   write(ped: Ped, dist2 = 0): void {
     const rig = this.rigged[ped.instanceIndex];
     if (!rig) return;
@@ -129,15 +136,19 @@ export class PedRenderer {
       root.position.y += ped.pose.fallen * 0.15;
     }
     actor.fitSeat();
-    actor.hold(ped.isAlive && !ped.pose.handsUp && !ped.social ? ped.weaponId : null);
-    actor.play(motionFor(ped), ped.pose.aiming);
+    // Ambient civilians may defend themselves, but keep their hands free
+    // for normal street activity. An actual shot always retains its muzzle.
+    const drawn = ped.isCop || ped.typeId === 'guard' || ped.typeId === 'gang' || ped.typeId === 'dealer'
+      || ped.state === 'fight' || ped.pose.aiming || actor.firing;
+    actor.hold(drawn && ped.isAlive && !ped.ragdolled && !ped.pose.fallen && !ped.pose.handsUp && !ped.social ? ped.weaponId : null);
+    actor.play(motionFor(ped), ped.pose.aiming, ped.pose.aiming ? ped.aimDirection : undefined, ped.velocity);
   }
 
   commit(dt = 0): void {
     for (const rig of this.rigged) {
       if (!rig?.root.visible) continue;
       rig.elapsed += dt;
-      if (rig.elapsed + 1e-6 >= rig.cadence) {
+      if (rig.actor.firing || rig.elapsed + 1e-6 >= rig.cadence) {
         rig.actor.update(rig.elapsed);
         rig.elapsed = 0;
       }

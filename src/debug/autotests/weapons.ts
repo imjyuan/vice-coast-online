@@ -82,7 +82,7 @@ export default async function weapons(game: Game): Promise<void> {
     await pressFire();
     await waitFor(() => !dummyA.isAlive, 1500, 'headshot kill');
     const hits = hitsOn(dummyA);
-    assert(hits.length === 2 && hits[1].part === 'head' && hits[1].amount === 75, `second hit ${JSON.stringify(hits[1])}`);
+    assert(hits.length === 2 && hits[1].part === 'head' && hits[1].amount === 75, `second hit ${JSON.stringify([hits[1]?.part, hits[1]?.amount])}`);
     assert(dummyA.health === 0, `health ${dummyA.health}`);
     assert(killed === 1, `entity:killed count ${killed}`);
   });
@@ -193,6 +193,7 @@ export default async function weapons(game: Game): Promise<void> {
     await waitFrames(game, 20);
     off();
     input.setAim(false);
+    await waitFrames(game, 1); // AimTracker samples input in the weapon system update.
     const seen = last as { target: Entity; seconds: number } | null;
     assert(seen && seen.target === f, 'weapon:aimedAt did not report the dummy');
     assert(seen.seconds > 0.1, `aimed seconds only ${seen.seconds.toFixed(3)}`);

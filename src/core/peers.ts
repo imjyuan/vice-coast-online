@@ -6,7 +6,7 @@
  * Only what another system needs belongs here; keep implementation details in the
  * owning system. Ids are shared string unions so data tables and events agree.
  */
-import type { Vector3 } from 'three';
+import type { Object3D, Vector3 } from 'three';
 import type { DamageInfo, Entity, IPed, IVehicle, PedBrain, V3, VehicleDriver } from './entities';
 import type { CrimeType } from './Events';
 import type { Blip, WantedState } from './GameState';
@@ -78,6 +78,8 @@ export interface ITrafficPeer {
 }
 
 export interface IPedsPeer {
+  /** Return a render-time muzzle marker, if this is a visible, on-foot actor. */
+  firePose(shooter: Entity, id: WeaponId, direction: V3): Object3D | undefined;
   spawn(typeId: string, position: V3, opts?: { brain?: PedBrain; heading?: number; weaponId?: WeaponId }): IPed;
   despawn(ped: IPed): void;
   query(pos: V3, radius: number, out: IPed[], filter?: (p: IPed) => boolean): IPed[];
@@ -115,7 +117,7 @@ export interface IDamagePeer {
 }
 
 export interface IParticlesPeer {
-  emit(id: ParticleEffectId, position: V3, opts?: { direction?: V3; end?: V3; scale?: number; color?: number }): void;
+  emit(id: ParticleEffectId, position: V3, opts?: { direction?: V3; end?: V3; scale?: number; color?: number; anchor?: Object3D; incoming?: boolean }): void;
 }
 
 /** Elevator destination. The waypoint is its street door until the selected level is reached. */

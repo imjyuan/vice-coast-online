@@ -18,6 +18,7 @@
     "models:pack": "node scripts/pack-atelier.mjs",
     "smoke:floors": "node scripts/smoke-doors.mjs --floors",
     "smoke:doors": "node scripts/smoke-doors.mjs",
+    "smoke:combat": "node scripts/smoke-combat.mjs",
     "smoke:duo": "node scripts/smoke-duo.mjs",
     "smoke:explore": "node scripts/smoke-explore.mjs",
     "smoke:beacon": "node scripts/smoke-beacon.mjs",

@@ -18,7 +18,7 @@ class GuardBrain implements PedBrain {
   constructor(private readonly game: Game) {}
 
   update(ped: IPed, ctx: PedContext, dt: number): void {
-    ped.face(ctx.playerPosition);
+    ped.face(ctx.playerPosition, this.hostile);
     if (!this.hostile) return;
     this.cooldown -= dt;
     if (this.cooldown > 0) return;

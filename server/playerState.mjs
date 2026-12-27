@@ -19,6 +19,8 @@ export function playerState(previous, s, sanitizeName) {
     outfit: [1, 2, 3, 4].includes(s.outfit) ? s.outfit : 0,
     x: clamp(s.x, -50000, 50000), y: clamp(s.y, -200, 2000), z: clamp(s.z, -50000, 50000),
     heading: s.heading % (Math.PI * 2),
+    aimPitch: !driving && !swimming && s.alive && !emotes.has(s.emote) && Number.isFinite(s.aimPitch)
+      ? clamp(s.aimPitch, -1.1, .97) : undefined,
     speed01: clamp(s.speed01, 0, 1),
     jumping: !driving && !swimming && !!s.jumping,
     swimming,
@@ -33,4 +35,23 @@ export function playerState(previous, s, sanitizeName) {
     weaponId: token(s.weaponId) || 'fists',
     emote: emotes.has(s.emote) ? s.emote : null,
   };
+}
+
+const props = new Set(['pistol', 'smg', 'rifle', 'shotgun', 'sniper']);
+const finitePoint = v => v && [v.x, v.y, v.z].every(x => Number.isFinite(x) && Math.abs(x) <= 51000);
+const xyz = ({ x, y, z }) => ({ x, y, z });
+
+/** Relay only the visual ray. Older clients omit the optional impact point. */
+export function visualShot({ weaponId, origin, direction, end }) {
+  if (!props.has(weaponId) || !finitePoint(origin) || !finitePoint(direction)) return null;
+  const len = Math.hypot(direction.x, direction.y, direction.z);
+  if (len < 1e-6) return null;
+  const shot = {
+    weaponId, origin: xyz(origin),
+    direction: { x: direction.x / len, y: direction.y / len, z: direction.z / len },
+  };
+  if (finitePoint(end) && Math.hypot(end.x - origin.x, end.y - origin.y, end.z - origin.z) <= 320) {
+    shot.end = xyz(end);
+  }
+  return shot;
 }

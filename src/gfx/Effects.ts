@@ -56,11 +56,32 @@ export function particleSpriteTexture(): Texture {
   return toTexture(canvas);
 }
 
-/** Single soft disc with a bright core, used by the muzzle flash sprite. */
+/** A hot centre and small asymmetric rays. The surrounding transparent halo
+ * lets the same spark read against the beach, neon interiors and night sky. */
 export function flashTexture(): Texture {
-  const { canvas, ctx } = makeCanvas(64, 64);
-  softDisc(ctx, 0, 0, 64);
-  softDisc(ctx, 16, 16, 32);
+  const { canvas, ctx } = makeCanvas(128, 128);
+  const halo = ctx.createRadialGradient(64, 64, 3, 64, 64, 63);
+  halo.addColorStop(0, '#ffffff');
+  halo.addColorStop(.16, '#fffedaef');
+  halo.addColorStop(.39, '#ffb24351');
+  halo.addColorStop(.74, '#ff75190b');
+  halo.addColorStop(1, '#ff610000');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.translate(64, 64);
+  for (const r of [62, 44, 32, 57, 37, 54, 45]) {
+    const ray = ctx.createLinearGradient(8, 0, r, 0);
+    ray.addColorStop(0, '#ffffff');
+    ray.addColorStop(.48, '#ffed8ad9');
+    ray.addColorStop(1, '#ffad3200');
+    ctx.fillStyle = ray;
+    ctx.beginPath();
+    ctx.moveTo(0, -8);
+    ctx.lineTo(r, 0);
+    ctx.lineTo(0, 8);
+    ctx.fill();
+    ctx.rotate(Math.PI * 2 / 7);
+  }
   return toTexture(canvas);
 }
 
@@ -114,67 +135,70 @@ export interface MuzzleFlashOptions {
   spriteSize: number;
 }
 
-/**
- * One sprite + one point light, re-used for every shot so the scene's light count never
- * changes (adding a light at runtime would recompile every material).
- */
+/** Simultaneous shooters have independent sprites but share a single light.
+ * Constant light count avoids recompiling every material during a firefight. */
 export class MuzzleFlash {
-  private readonly sprite: Sprite;
+  private readonly texture = flashTexture();
+  private readonly sprites: { sprite: Sprite; age: number; size: number }[] = [];
   private readonly light: PointLight;
-  private timer = 0;
+  private next = 0;
+  private age = Infinity;
 
-  constructor(
-    scene: Scene,
-    private readonly opts: MuzzleFlashOptions,
-  ) {
-    const mat = new SpriteMaterial({
-      map: flashTexture(),
-      color: 0xfff0b0,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      transparent: true,
-      toneMapped: false,
-    });
-    this.sprite = new Sprite(mat);
-    this.sprite.scale.setScalar(opts.spriteSize);
-    this.sprite.visible = false;
-    this.sprite.frustumCulled = false;
-    this.light = new PointLight(0xffc060, 0, opts.lightDistance, 2);
+  constructor(scene: Scene, private readonly opts: MuzzleFlashOptions) {
+    for (let i = 0; i < 8; i++) {
+      const material = new SpriteMaterial({
+        map: this.texture, color: 0xffce72, transparent: true,
+        depthWrite: false, depthTest: true, toneMapped: false,
+      });
+      material.color.multiplyScalar(3.15);
+      const sprite = new Sprite(material);
+      sprite.visible = false;
+      sprite.renderOrder = 12;
+      scene.add(sprite);
+      this.sprites.push({ sprite, age: Infinity, size: 0 });
+    }
+    this.light = new PointLight(0xffbd63, 0, opts.lightDistance, 2);
     this.light.castShadow = false;
-    scene.add(this.sprite, this.light);
+    scene.add(this.light);
   }
 
-  flash(position: V3, direction: V3): void {
-    // Push the sprite slightly forward so it is not clipped by the gun hand / car window.
-    this.sprite.position.set(position.x + direction.x * 0.15, position.y + direction.y * 0.15, position.z + direction.z * 0.15);
-    this.sprite.material.rotation = Math.random() * Math.PI * 2;
-    this.sprite.scale.setScalar(this.opts.spriteSize * (0.8 + Math.random() * 0.5));
-    this.sprite.visible = true;
-    this.light.position.set(position.x, position.y + 0.05, position.z);
+  flash(position: V3, direction: V3, scale = 1): void {
+    const slot = this.sprites[this.next++ % this.sprites.length];
+    const { sprite } = slot;
+    sprite.position.copy(position).addScaledVector(direction, .044 * scale);
+    sprite.material.rotation = Math.random() * Math.PI * 2;
+    sprite.material.opacity = 1;
+    slot.size = this.opts.spriteSize * (.87 + Math.random() * .28) * scale;
+    sprite.scale.setScalar(slot.size);
+    sprite.visible = true;
+    slot.age = this.age = 0;
+    this.light.position.copy(sprite.position);
     this.light.intensity = this.opts.lightIntensity;
-    this.timer = this.opts.duration;
   }
 
   update(dt: number): void {
-    if (this.timer <= 0) return;
-    this.timer -= dt;
-    if (this.timer <= 0) {
-      this.sprite.visible = false;
-      this.light.intensity = 0;
-    } else {
-      const k = this.timer / this.opts.duration;
-      this.light.intensity = this.opts.lightIntensity * k;
+    if (!this.active) return;
+    this.age += dt;
+    this.light.intensity = this.opts.lightIntensity * Math.max(0, 1 - this.age / this.opts.duration) ** 2;
+    for (const slot of this.sprites) {
+      if (!slot.sprite.visible) continue;
+      slot.age += dt;
+      const k = Math.max(0, 1 - slot.age / this.opts.duration);
+      slot.sprite.visible = k > 0;
+      slot.sprite.material.opacity = k;
+      slot.sprite.scale.setScalar(slot.size * (.36 + .64 * k));
     }
   }
 
-  get active(): boolean {
-    return this.timer > 0;
-  }
+  get active(): boolean { return this.age < this.opts.duration; }
 
   dispose(scene: Scene): void {
-    scene.remove(this.sprite, this.light);
-    this.sprite.material.map?.dispose();
-    this.sprite.material.dispose();
+    for (const { sprite } of this.sprites) {
+      scene.remove(sprite);
+      sprite.material.dispose();
+    }
+    this.texture.dispose();
+    scene.remove(this.light);
     this.light.dispose();
   }
 }

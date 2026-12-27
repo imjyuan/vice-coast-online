@@ -53,7 +53,7 @@ export class HostileBrain implements PedBrain {
       tmp.copy(ped.position).sub(target).setY(0).normalize().multiplyScalar(4).add(ped.position);
       ped.moveToward(tmp, o.runSpeed * 0.6);
     } else ped.stop();
-    ped.face(target);
+    ped.face(target, true);
     this.fireTimer -= dt;
     if (this.fireTimer > 0 || dist > o.maxRange * 1.5) return;
     this.fireTimer = 1 / o.fireRate;

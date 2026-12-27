@@ -227,6 +227,25 @@ describe('interior relay rules', () => {
     return { rm, a, b, aid: one.id, bid: two.id, place, snapshot };
   }
 
+  it('relays aim and the first impact, with a bounded legacy fallback', () => {
+    const { rm, a, b, place, snapshot } = fixture();
+    place(a, null, { aimPitch: .32, weaponId: 'rifle', alive: true });
+    expect(snapshot().players[0].aimPitch).toBeCloseTo(.32);
+    const ray = {
+      type: 'shoot', origin: { x: 1, y: 1, z: 0 }, direction: { x: 0, y: 0, z: 2 },
+      end: { x: 1.1, y: .9, z: 12 }, weaponId: 'rifle',
+    } as const;
+    rm.handleMessage(a.socket, ray);
+    expect(b.inbox.at(-1)).toMatchObject({ type: 'shoot', direction: { x: 0, y: 0, z: 1 }, end: ray.end });
+    rm.handleMessage(a.socket, { ...ray, end: { x: 1, y: 1, z: 900 } });
+    expect(b.inbox.at(-1)).not.toHaveProperty('end');
+    const count = b.inbox.length;
+    rm.handleMessage(a.socket, { ...ray, direction: { x: NaN, y: 0, z: 1 } });
+    expect(b.inbox).toHaveLength(count);
+    place(a, null, { aimPitch: 7, alive: true, driving: true, vehicleArchetype: 'suv' });
+    expect(snapshot().players[0].aimPitch).toBeUndefined();
+  });
+
   it('keeps combat effects and damage local to a single street or matching interior', () => {
     const {rm, a, b, bid, place} = fixture();
     function fire() {

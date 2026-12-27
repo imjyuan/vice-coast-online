@@ -1,7 +1,7 @@
 import type { KinematicCharacterController } from '@dimforge/rapier3d-compat';
-import { Vector3 } from 'three';
+import { type Object3D, Vector3 } from 'three';
 import { Config } from '../../core/Config';
-import type { IPed, IVehicle, PedBrain, PedContext, PedState, V3 } from '../../core/entities';
+import type { Entity, IPed, IVehicle, PedBrain, PedContext, PedState, V3 } from '../../core/entities';
 import type { Game } from '../../core/Game';
 import type { IPedsPeer, WeaponId } from '../../core/peers';
 import { Pool } from '../../core/Pool';
@@ -191,6 +191,12 @@ export class PedSystem implements GameSystem, IPedsPeer {
 
   // --- Loop -------------------------------------------------------------------------
 
+  firePose(shooter: Entity, id: WeaponId, direction: V3): Object3D | undefined {
+    if (!(shooter instanceof Ped) || !shooter.active || !shooter.isAlive || shooter.vehicle || shooter.ragdolled) return;
+    shooter.weaponId = id;
+    return this.renderer.fire(shooter, id, direction);
+  }
+
   fixedUpdate(dt: number): void {
     this.tick++;
     const ctx = this.ctx;
@@ -218,6 +224,7 @@ export class PedSystem implements GameSystem, IPedsPeer {
         stepDt = dt * SIM.farStepEvery;
       }
       ctx.playerDistance = dist;
+      ped.aiming = false;
       if (ped.isAlive && !ped.ragdolled) ped.brain.update(ped, ctx, stepDt);
       const social = ped.social;
       if (social) {

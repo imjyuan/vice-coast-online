@@ -86,6 +86,8 @@ export class Ped implements IPed {
   wantsDespawn = false;
   knockdownTimer = 0;
   speed01 = 0;
+  aiming = false;
+  readonly aimDirection = new Vector3();
   readonly pose: PedPose = { phase: 0, speed01: 0, aiming: false, handsUp: false, fallen: 0 };
   /** Rigid-body orientation while ragdolled (renderer reads it). */
   readonly bodyQuat = new Quaternion();
@@ -146,6 +148,7 @@ export class Ped implements IPed {
     this.velocity.set(0, 0, 0);
     this.pose.phase = this.rng.range(0, Math.PI * 2);
     this.pose.speed01 = 0;
+    this.aiming = false;
     this.pose.aiming = false;
     this.pose.handsUp = false;
     this.pose.fallen = 0;
@@ -224,7 +227,8 @@ export class Ped implements IPed {
     this.moving = false;
   }
 
-  face(target: V3): void {
+  face(target: V3, aiming = false): void {
+    this.aiming = aiming;
     this.faceTarget.set(target.x, target.y, target.z);
     this.facing = true;
   }
@@ -495,7 +499,12 @@ export class Ped implements IPed {
     const p = this.pose;
     p.speed01 = animate && this.isAlive && this.state !== 'knockedDown' ? this.speed01 : 0;
     p.handsUp = this.handsUp && this.isAlive;
-    p.aiming = !p.handsUp && this.isAlive && this.weaponId !== null && (this.state === 'fight' || ((this.typeId === 'lucia' || this.typeId === 'jason') && this.state === 'scripted'));
+    p.aiming = this.aiming && !p.handsUp && this.isAlive && !this.ragdolled && this.weaponId !== null && this.weaponId !== 'fists';
+    if (p.aiming) {
+      this.aimDirection.subVectors(this.faceTarget, this.position);
+      this.aimDirection.y -= .3; // Chest on target relative to the standing sights.
+      this.aimDirection.normalize();
+    }
     const fallenTarget = this.state === 'knockedDown' && !this.ragdolled ? 1 : 0;
     const step = dt / 0.35;
     if (p.fallen < fallenTarget) p.fallen = Math.min(fallenTarget, p.fallen + step);

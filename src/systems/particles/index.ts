@@ -1,4 +1,4 @@
-import { Color, type ShaderMaterial } from 'three';
+import { Color, type Object3D, type ShaderMaterial, Vector3 } from 'three';
 import type { V3 } from '../../core/entities';
 import type { Game } from '../../core/Game';
 import type { IParticlesPeer, ParticleEffectId } from '../../core/peers';
@@ -7,13 +7,15 @@ import { MuzzleFlash, particlePointMaterial, particleSpriteTexture } from '../..
 import { ParticlesConfig as C } from './config';
 import { EFFECTS, type BurstDef } from './effects';
 import { ParticleBuffer, type SpawnParams } from './ParticleBuffer';
-import { TracerBuffer } from './TracerBuffer';
+import { resolveMuzzle, TracerBuffer } from './TracerBuffer';
 
 export interface EmitOptions {
   direction?: V3;
   end?: V3;
   scale?: number;
   color?: number;
+  anchor?: Object3D;
+  incoming?: boolean;
 }
 
 interface CompiledBurst {
@@ -26,13 +28,19 @@ const UP: V3 = { x: 0, y: 1, z: 0 };
 
 /**
  * Pooled, allocation-free particle effects: two point-sprite layers (additive and
- * normal blending), a tracer line pool and the muzzle flash light.
+ * normal blending), travelling trails and shared muzzle lighting.
  */
 export class ParticleSystem implements GameSystem, IParticlesPeer {
   private additive!: ParticleBuffer;
   private normal!: ParticleBuffer;
   private tracers!: TracerBuffer;
   private flash!: MuzzleFlash;
+  // Resolve muzzle positions after all local and remote actors have sampled
+  // their pose. Keep only the last simultaneous bursts in a pathological frame.
+  private readonly flashes = Array.from({ length: 16 }, () => ({
+    origin: new Vector3(), direction: new Vector3(), scale: 1, anchor: undefined as Object3D | undefined,
+  }));
+  private queued = 0;
   private readonly materials: ShaderMaterial[] = [];
   private readonly compiled = new Map<string, CompiledBurst[]>();
   private readonly spawn: SpawnParams = {
@@ -53,7 +61,7 @@ export class ParticleSystem implements GameSystem, IParticlesPeer {
     this.normal = new ParticleBuffer(C.normalCapacity, normMat, C.floorY);
     this.tracers = new TracerBuffer(C.tracerCapacity, C.tracerLife);
     this.flash = new MuzzleFlash(this.game.scene, C.muzzleFlash);
-    this.game.scene.add(this.additive.points, this.normal.points, this.tracers.lines);
+    this.game.scene.add(this.additive.points, this.normal.points, this.tracers.mesh);
     for (const [id, bursts] of Object.entries(EFFECTS)) {
       this.compiled.set(
         id,
@@ -70,10 +78,24 @@ export class ParticleSystem implements GameSystem, IParticlesPeer {
 
   emit(id: ParticleEffectId, position: V3, opts?: EmitOptions): void {
     if (id === 'tracer') {
-      if (opts?.end) this.tracers.add(position, opts.end, opts.color ?? C.tracerColor);
+      if (opts?.end) {
+        const color = opts.color ?? (opts.incoming ? C.incomingColor : C.tracerColor);
+        this.tracers.add(position, opts.end, color, opts.scale, opts.anchor);
+      }
       return;
     }
-    if (id === 'muzzleFlash') this.flash.flash(position, opts?.direction ?? UP);
+    if (id === 'muzzleFlash') {
+      const slot = this.flashes[this.queued++ % this.flashes.length];
+      slot.origin.copy(position);
+      slot.direction.copy(opts?.direction ?? UP);
+      slot.scale = opts?.scale ?? 1;
+      slot.anchor = opts?.anchor;
+      return;
+    }
+    this.sprites(id, position, opts);
+  }
+
+  private sprites(id: ParticleEffectId, position: V3, opts?: EmitOptions): void {
     const bursts = this.compiled.get(id);
     if (!bursts) return;
     const scale = opts?.scale ?? 1;
@@ -147,15 +169,23 @@ export class ParticleSystem implements GameSystem, IParticlesPeer {
   update(dt: number): void {
     const h = this.game.renderer.domElement.height || window.innerHeight;
     for (const m of this.materials) m.uniforms.uHeight.value = h;
+    this.flash.update(dt);
+    for (let i = 0; i < Math.min(this.queued, this.flashes.length); i++) {
+      const shot = this.flashes[i];
+      resolveMuzzle(shot.anchor, shot.origin);
+      shot.anchor = undefined;
+      this.flash.flash(shot.origin, shot.direction, shot.scale);
+      this.sprites('muzzleFlash', shot.origin, shot);
+    }
+    this.queued = 0;
     this.additive.update(dt);
     this.normal.update(dt);
-    this.tracers.update(dt);
-    this.flash.update(dt);
+    this.tracers.update(dt, this.game.renderer.domElement.width || window.innerWidth, h);
     this.game.perf.set('particles', this.count);
   }
 
   dispose(): void {
-    this.game.scene.remove(this.additive.points, this.normal.points, this.tracers.lines);
+    this.game.scene.remove(this.additive.points, this.normal.points, this.tracers.mesh);
     this.additive.dispose();
     this.normal.dispose();
     this.tracers.dispose();
@@ -179,6 +209,10 @@ export class ParticleSystem implements GameSystem, IParticlesPeer {
     clear: (): void => {
       this.additive.clear();
       this.normal.clear();
+      this.tracers.clear();
+      this.flash.update(1);
+      for (const slot of this.flashes) slot.anchor = undefined;
+      this.queued = 0;
     },
   };
 }

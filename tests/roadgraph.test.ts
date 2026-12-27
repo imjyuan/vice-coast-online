@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Config } from '../src/core/Config';
 import { Random } from '../src/core/Random';
 import { LANDMARKS } from '../src/data/landmarks';
+import { SidewalkNav } from '../src/systems/peds/brains/SidewalkNav';
 import { buildRoadGraph } from '../src/world/RoadGraphBuilder';
 import { roadHalfWidth, ROAD_LINES, type RoadLineDef } from '../src/world/roadNetwork';
 
@@ -24,6 +25,27 @@ describe('RoadGraph builder on a small grid', () => {
     expect(t?.edges.length).toBe(3);
     expect(t?.hasLight).toBe(true);
     expect(corner?.hasLight).toBe(false);
+  });
+
+  it('varies walking routes and never cuts diagonally across a junction, even in flight', () => {
+    // Use a four-way junction. A T-junction's outside curb can have a
+    // single legal crossing, even when the route selection is unbiased.
+    const streets = buildRoadGraph(ROAD_LINES);
+    const avenue = streets.edges.find(e => e.kind === 'avenue' && streets.nodes[e.b].edges.length === 4)!;
+    const sw = streets.sidewalks[avenue.sidewalks[0]];
+    const origin = sw.points[1];
+    const routes = new Set<number>();
+    const rng = new Random(530);
+    for (let i = 0; i < 100; i++) {
+      const nav = new SidewalkNav();
+      nav.sidewalk = sw;
+      nav.end = 1;
+      nav.advance(streets, rng, i % 2 ? null : sw.points[0]);
+      const end = nav.sidewalk.points[1 - nav.end];
+      expect(Math.min(Math.abs(end.x - origin.x), Math.abs(end.z - origin.z))).toBeLessThanOrEqual(3);
+      if (i % 2) routes.add(nav.sidewalk.id);
+    }
+    expect(routes.size).toBeGreaterThan(1);
   });
 
   it('derives right-hand lanes and sidewalks', () => {

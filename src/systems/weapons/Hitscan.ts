@@ -73,13 +73,26 @@ export class Hitscan {
   fire(p: FireParams): void {
     const def = p.def;
     this.lastHits = 0;
+    // The physical ray stays at the camera / eye. Only the visual emitter
+    // follows the animated hands. Vehicles and non-humans use the fallback.
+    const player = p.shooter === 'player' ? this.game.player : undefined;
+    const anchor = p.shooter === 'player'
+      ? player && !player.isMounted && !player.entity.swimming && !player.entity.chair && !player.entity.sport
+        ? player.entity.rig.actor.fire(def.id, p.direction) : undefined
+      : this.game.peds?.firePose(p.shooter, def.id, p.direction);
+    let firstEnd: V3 | undefined;
     for (let i = 0; i < def.pellets; i++) {
       if (i === 0 && p.exactFirst) this.dir.set(p.direction.x, p.direction.y, p.direction.z);
       else randomInCone(p.direction, p.halfAngle, this.dir);
       this.castProjectile(def, p.origin, this.dir, p.exclude, p.shooter, this.end, p.damageMultiplier ?? 1);
-      this.game.particles?.emit('tracer', p.muzzle, { end: this.end });
+      if (i === 0 && player) firstEnd = { x: this.end.x, y: this.end.y, z: this.end.z };
+      this.game.particles?.emit('tracer', p.muzzle, {
+        end: this.end, anchor, incoming: !player, scale: def.pellets > 1 ? .56 : 1,
+      });
     }
-    this.game.particles?.emit('muzzleFlash', p.muzzle, { direction: p.direction });
+    this.game.particles?.emit('muzzleFlash', p.muzzle, {
+      direction: p.direction, anchor, scale: def.id === 'pistol' ? .8 : def.id === 'shotgun' ? 1.2 : 1,
+    });
     this.game.audio.play(def.sounds.fire, { position: p.muzzle });
     // Listeners (peds hearing shots, wanted) keep these, so they get their own copies. The
     // reported origin is the muzzle: for the player the ray itself starts at the camera.
@@ -88,6 +101,7 @@ export class Hitscan {
       origin: { x: p.muzzle.x, y: p.muzzle.y, z: p.muzzle.z },
       direction: { x: p.direction.x, y: p.direction.y, z: p.direction.z },
       shooter: p.shooter,
+      end: firstEnd,
     });
   }
 

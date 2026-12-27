@@ -75,15 +75,19 @@ export class SidewalkNav {
         if (cand === sw) continue;
         const near = e.a === nodeId ? 0 : 1;
         const np = endpoint(cand, near);
-        if (distSq(np, here) > W.nextSidewalkRadius * W.nextSidewalkRadius) continue;
+        const gap = distSq(np, here);
+        if (gap > W.nextSidewalkRadius * W.nextSidewalkRadius) continue;
+        // Stay on this corner or use one marked crossing. Jumping straight
+        // to the opposite corner used to send a fleeing crowd through traffic.
+        if (gap > 16 && !linkedByCrosswalk(graph, nodeId, here, np)) continue;
         seen++;
         let score: number;
         if (awayFrom) {
           score = distSq(endpoint(cand, 1 - near), awayFrom) + rng.range(0, 25);
         } else {
           // Reservoir sampling: uniform pick without collecting candidates.
-          score = rng.chance(1 / seen) ? 1 : 0;
-          if (score === 0) continue;
+          if (!rng.chance(1 / seen)) continue;
+          score = seen;
         }
         if (score > bestScore) {
           bestScore = score;
@@ -137,6 +141,16 @@ export class SidewalkNav {
     if (len > 1e-6) tmp.multiplyScalar(1 / len);
     out.set(point.x - tmp.z * this.lateral, point.y, point.z + tmp.x * this.lateral);
   }
+}
+
+function linkedByCrosswalk(graph: RoadGraph, id: number, from: V3, to: V3): boolean {
+  for (const walk of graph.crosswalks) {
+    if (walk.nodeId !== id) continue;
+    // The curb stops half a sidewalk width short of the painted stripe.
+    if (distSq(from, walk.a) <= 9 && distSq(to, walk.b) <= 9) return true;
+    if (distSq(from, walk.b) <= 9 && distSq(to, walk.a) <= 9) return true;
+  }
+  return false;
 }
 
 function endpoint(sw: SidewalkPolyline, end: number): Vector3 {

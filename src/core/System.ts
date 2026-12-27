@@ -38,7 +38,6 @@ export const PRIORITY = {
   pickups: 230,
   weapons: 300,
   damage: 310,
-  particles: 320,
   wanted: 400,
   police: 410,
   economy: 500,
@@ -51,6 +50,8 @@ export const PRIORITY = {
   companion: 620,
   characters: 630,
   navigation: 700,
+  // Resolve muzzle markers after local peds and interpolated network avatars.
+  particles: 780,
   ui: 800,
   audio: 900,
 } as const;

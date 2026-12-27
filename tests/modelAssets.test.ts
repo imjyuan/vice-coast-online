@@ -141,6 +141,55 @@ describe('model startup', () => {
     await expect(preloadModels()).rejects.toThrow('motion library: sol');
   });
 
+  it('fits the same five props to both armatures and keeps the supporting wrist and shoulder attached', async () => {
+    vi.stubGlobal('window', {});
+    const empty = await new GLTFLoader().parseAsync('{"asset":{"version":"2.0"},"scenes":[{}]}', '');
+    vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockImplementation(async url =>
+      url.includes('/cast/') || url.includes('/gun_') ? parseModel(url) : empty);
+    const { preloadModels } = await import('../src/gfx/ModelAssets');
+    const { CastActor } = await import('../src/gfx/CastActor');
+    await preloadModels();
+    const actors = ['vega', 'mira', 'kai', 'axel', 'sol', 'ben'] as const;
+    for (const id of actors) {
+      const actor = new CastActor(id, id === 'vega');
+      const parent = new Group();
+      parent.add(actor.root);
+      parent.position.set(14, .25, 57);
+      parent.rotation.y = -.72;
+      const at = (name: string) => actor.root.getObjectByName(name)!.getWorldPosition(new Vector3());
+      const aim = new Vector3(.51, .14, .77).normalize();
+      for (const weapon of ['pistol', 'smg', 'rifle', 'sniper', 'shotgun']) {
+        const label = id + '/' + weapon;
+        actor.hold(weapon);
+        const tip = actor.root.getObjectByName(weapon + '_Tip')!;
+        for (const motion of ['aim', 'walk', 'run'] as const) {
+          actor.play(motion, true, aim);
+          actor.update(.34);
+          const grip = tip.parent!.getWorldPosition(new Vector3());
+          expect(tip.getWorldDirection(new Vector3()).dot(aim), label).toBeGreaterThan(.999);
+          expect(at('RightHand').distanceTo(grip), label).toBeLessThan(.103);
+          expect(at('LeftHand').distanceTo(at(weapon + '_Support')), label).toBeLessThan(.097);
+          if (weapon !== 'pistol') expect(at('RightArm').distanceTo(at(weapon + '_Brace')), label).toBeLessThan(.18);
+        }
+        actor.fire(weapon, aim);
+        actor.update(.04);
+        const first = tip.getWorldDirection(new Vector3());
+        actor.update(.05);
+        expect(tip.getWorldDirection(new Vector3()).y, label).toBeGreaterThan(first.y);
+        actor.update(.6);
+        actor.update(.01);
+        expect(tip.getWorldDirection(new Vector3()).dot(aim), label).toBeGreaterThan(.999);
+      }
+      actor.dress(2);
+      actor.hold(null);
+      expect(actor.root.getObjectByName('shotgun_Tip')).toBeUndefined();
+      expect(actor.root.rotation.y).toBe(0);
+      actor.play('handsUp');
+      actor.update(.4);
+      actor.dispose();
+    }
+  }, 15000);
+
   it('swaps protagonists without moving the root and restores hand and steering transforms', async () => {
     vi.stubGlobal('window', {});
     const fixture = await new GLTFLoader().parseAsync('{"asset":{"version":"2.0"},"scenes":[{}]}', '');
@@ -166,10 +215,13 @@ describe('model startup', () => {
     expect(rig.actor.key).toBe('kai');
     const pose = { phase: 0, speed01: 0, aiming: true, handsUp: false, fallen: 0, weaponId: 'pistol' };
     const hand = root.getObjectByName('RightHand')!;
-    const count = hand.children.length;
+    const mesh = root.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh;
+    const openHand = mesh.geometry;
     animatePed(rig, pose, 0.3);
-    expect(hand.children).toHaveLength(count + 1);
-    const barrel = hand.children[count].getWorldDirection(new Vector3());
+    expect(mesh.geometry).not.toBe(openHand);
+    const tip = root.getObjectByName('pistol_Tip')!;
+    const barrel = tip.getWorldDirection(new Vector3());
+    expect(tip.getWorldPosition(new Vector3()).distanceTo(hand.getWorldPosition(new Vector3()))).toBeLessThan(.35);
     expect(barrel.z).toBeGreaterThan(0.95);
     for (const speed01 of [0.22, 0.8]) {
       animatePed(rig, { ...pose, speed01 }, 0.3);
@@ -177,11 +229,12 @@ describe('model startup', () => {
       const before = knee.quaternion.clone();
       animatePed(rig, { ...pose, speed01 }, 0.1);
       expect(before.angleTo(knee.quaternion)).toBeGreaterThan(0.01);
-      expect(hand.children[count].getWorldDirection(new Vector3()).z).toBeGreaterThan(0.95);
+      expect(tip.getWorldDirection(new Vector3()).z).toBeGreaterThan(0.95);
     }
     const driving = { ...pose, driving: true, steer: 1, vehicleArchetype: 'sports' };
     animatePed(rig, driving, 0.25);
-    expect(hand.children).toHaveLength(count);
+    expect(root.getObjectByName('pistol_Tip')).toBeUndefined();
+    expect(mesh.geometry).toBe(openHand);
     const arm = root.getObjectByName('RightArm')!;
     const q = arm.quaternion.clone();
     for (let i = 0; i < 20; i++) animatePed(rig, driving, 0);

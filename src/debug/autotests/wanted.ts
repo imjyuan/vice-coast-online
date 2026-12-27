@@ -33,7 +33,8 @@ export default async function wanted(game: Game): Promise<void> {
   };
 
   game.time.setHour(12);
-  player.teleport({ x: -20, y: 0, z: 120 }, Math.PI);
+  // Open sand on Vice Beach keeps the 20 m line-of-sight check clear.
+  player.teleport({ x: 918, y: 0, z: 120 }, Math.PI);
   game.camera.setOrbit(player.heading + Math.PI, 0.25);
   // Unarmed: level-1 cops try to arrest instead of shooting the test subject.
   game.weapons?.equip('fists');
@@ -70,11 +71,19 @@ export default async function wanted(game: Game): Promise<void> {
 
   await suite.check('losing-sight-enters-searching-then-evades', async () => {
     run('wanted.set', 2);
-    if (hasPolice) run('police.clear');
+    const dispatch = game.systems.entry('police');
+    assert(dispatch?.enabled, 'dispatch unavailable');
+    run('police.clear');
+    // This check needs uninterrupted loss of sight. A replacement cruiser
+    // can arrive within 1.8 s, before the 1 + 3 s vision windows have elapsed.
+    dispatch.enabled = false;
+    try {
+      await waitFor(() => w.state === 'searching', 6000, `state searching (state ${w.state})`);
+    } finally {
+      dispatch.enabled = true;
+    }
     let cleared: string | null = null;
     const off = game.events.on('wanted:cleared', (e) => (cleared = e.reason));
-    // No cops left: sight decays to `searching` after the lose-sight window.
-    await waitFor(() => w.state === 'searching', 6000, `state searching (state ${w.state})`);
     const s0 = status();
     assert(game.state.wanted.searchCenter !== null, 'search circle not published while searching');
     run('wanted.fastForward', 20);
@@ -118,18 +127,15 @@ export default async function wanted(game: Game): Promise<void> {
     clearAll();
   });
 
-  await suite.check('crime-while-wanted-adds-stars-and-caps', async () => {
+  await suite.check('mixed-bursts-do-not-skip-tiers', async () => {
     const level = (): number => status().level;
-    run('wanted.set', 5, 'active');
-    w.reportCrime('kill_cop', player.position, 'player');
-    assert(level() === 6, `kill_cop at 5 should cap at 6, got ${level()}`);
-    w.reportCrime('explosion', player.position, 'player');
-    assert(level() === 6, `level exceeded the cap (${level()})`);
-    run('wanted.set', 1, 'active');
-    w.reportCrime('shot_fired', player.position, 'player');
-    assert(level() === 1, `shot_fired while wanted should not add stars (level ${level()})`);
-    w.reportCrime('kill_ped', player.position, 'player');
-    assert(level() === 3, `kill_ped while wanted should add 2 (level ${level()})`);
+    for (const initial of [1, 5, 6]) {
+      run('wanted.set', initial, 'active');
+      for (const type of ['shot_fired', 'kill_ped', 'kill_cop', 'explosion', 'kill_swat'] as const) {
+        w.reportCrime(type, player.position, 'player');
+        assert(level() === initial, `burst at ${initial} skipped to ${level()} on ${type}`);
+      }
+    }
     clearAll();
   });
 

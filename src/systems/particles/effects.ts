@@ -71,7 +71,7 @@ const CONCRETE_DUST = burst({
   alpha: 0.75,
 });
 
-/** Every `ParticleEffectId` except 'tracer' (which draws a line, see index.ts). */
+/** Every `ParticleEffectId` except 'tracer' (a separate instanced mesh). */
 export const EFFECTS: Record<Exclude<ParticleEffectId, 'tracer'>, BurstDef[]> = {
   muzzleFlash: [
     burst({
@@ -79,13 +79,13 @@ export const EFFECTS: Record<Exclude<ParticleEffectId, 'tracer'>, BurstDef[]> = 
       count: 5,
       color0: 0xfff6c0,
       color1: 0xff9a20,
-      life: [0.03, 0.05],
+      life: [0.06, 0.105],
       speed: [2, 5],
-      cone: 30 * DEG,
-      size: [0.22, 0.05],
+      cone: 15 * DEG,
+      size: [0.16, 0.025],
     }),
   ],
-  impactConcrete: [CONCRETE_DUST, { ...SPARKS, count: 3 }],
+  impactConcrete: [CONCRETE_DUST, { ...SPARKS, count: 5, size: [0.095, 0.014], speed: [2.5, 5] }],
   impactMetal: [{ ...SPARKS, count: 12, speed: [5, 11] }, { ...CONCRETE_DUST, count: 2, color0: 0x8a8a8a, color1: 0x555555 }],
   impactDirt: [
     burst({

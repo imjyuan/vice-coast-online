@@ -49,7 +49,10 @@ export class PoliceSystem implements GameSystem, IPolicePeer, PoliceContext {
   private auditTimer = 0;
   private readonly offs: Array<() => void> = [];
 
+  readonly debugActions: ReturnType<typeof policeDebugActions>;
+
   constructor(readonly game: Game) {
+    this.debugActions = policeDebugActions(this);
     this.sight = new SightLine(game);
     this.arrest = new Arrest(game);
   }
@@ -407,8 +410,6 @@ export class PoliceSystem implements GameSystem, IPolicePeer, PoliceContext {
     this.roadblocks.length = 0;
     for (let i = this.cops.length - 1; i >= 0; i--) this.removeCop(this.cops[i]);
   }
-
-  readonly debugActions = policeDebugActions(this);
 }
 
 const module: SystemModule = {

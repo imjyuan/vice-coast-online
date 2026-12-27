@@ -177,7 +177,14 @@ const WEAPON_MODEL_META: Record<string, { key: ModelAssetKey; targetLen: number 
   sniper: { key: 'gun_sniper', targetLen: 1.15 },
 };
 
-/** Clones and normalizes a loaded 3D firearm GLB so its longest axis matches real-world length. */
+/** A held prop is already authored in armature space with a grip origin.
+ * Only store displays and pickups need a centred, enlarged copy. */
+export function heldProp(weaponId: string): Group | null {
+  const meta = Object.hasOwn(WEAPON_MODEL_META, weaponId) && WEAPON_MODEL_META[weaponId];
+  return meta ? cloneModelScene(meta.key) : null;
+}
+
+/** Centre and normalize display props independently from the character rig. */
 export function cloneWeaponModel(weaponId: string, scaleMul = 1): Group | null {
   const meta = WEAPON_MODEL_META[weaponId];
   if (!meta) return null;

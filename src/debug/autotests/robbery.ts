@@ -120,7 +120,7 @@ export default async function robbery(game: Game): Promise<void> {
     game.debug.run('vehicles.spawn', 'sports', at.x, at.z, 0);
     await waitFrames(game, 2);
     assert(game.debug.run('vehicles.enterNearest') !== null, 'player could not enter the sports car');
-    await waitFrames(game, 2);
+    await waitFor(() => vehicles.playerVehicle !== null, 4000, 'driver to finish entering sports car');
     const v = vehicles.playerVehicle;
     assert(v && v.archetypeId === 'sports', 'player is not in the sports car');
     const expected = chopValue(VEHICLES.sports.chopValue, v.state.health / VEHICLES.sports.health, false);
@@ -143,7 +143,7 @@ export default async function robbery(game: Game): Promise<void> {
     game.debug.run('vehicles.spawn', 'sedan', at.x, at.z, 0);
     await waitFrames(game, 2);
     assert(game.debug.run('vehicles.enterNearest') !== null, 'player could not enter the sedan');
-    await waitFrames(game, 3);
+    await waitFor(() => vehicles.playerVehicle !== null, 4000, 'driver to finish entering sedan');
     const v = vehicles.playerVehicle;
     assert(v, 'player is not in a car');
     const colorBefore = v.color;

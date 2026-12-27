@@ -11,8 +11,8 @@ export type WitnessRule = 'none' | 'civilian';
 export interface CrimeDef {
   /** Stars added when the crime raises the level from 0. */
   stars: number;
-  /** Stars added when the player is already wanted (0 = only resets the evasion timer). */
-  starsWhenWanted: number;
+  /** Escalation points for a new incident in an existing pursuit. Zero only renews pursuit. */
+  severity: number;
   /** 'civilian': counts only if a ped/cop saw it or the player is already wanted; 'none': always counts. */
   witness: WitnessRule;
   /** Seconds during which repeats of this crime are ignored (ramming, helicopter hits). */
@@ -22,18 +22,18 @@ export interface CrimeDef {
 }
 
 export const CRIME_TABLE: Record<CrimeType, CrimeDef> = {
-  shot_fired: { stars: 1, starsWhenWanted: 0, witness: 'civilian', cooldown: 0, hotScene: true },
-  kill_ped: { stars: 1, starsWhenWanted: 2, witness: 'none', cooldown: 0, hotScene: true },
-  kill_cop: { stars: 2, starsWhenWanted: 2, witness: 'none', cooldown: 0, hotScene: true },
-  carjack: { stars: 1, starsWhenWanted: 0, witness: 'civilian', cooldown: 0, hotScene: true },
-  steal_police_vehicle: { stars: 2, starsWhenWanted: 1, witness: 'none', cooldown: 5, hotScene: true },
-  rob_ped: { stars: 1, starsWhenWanted: 0, witness: 'civilian', cooldown: 0, hotScene: true },
-  rob_store: { stars: 2, starsWhenWanted: 2, witness: 'none', cooldown: 0, hotScene: true },
-  hit_cop_vehicle: { stars: 1, starsWhenWanted: 0, witness: 'none', cooldown: 8, hotScene: false },
-  hit_cop: { stars: 1, starsWhenWanted: 0, witness: 'none', cooldown: 8, hotScene: false },
-  explosion: { stars: 2, starsWhenWanted: 2, witness: 'civilian', cooldown: 0, hotScene: true },
-  attack_helicopter: { stars: 1, starsWhenWanted: 1, witness: 'none', cooldown: 6, hotScene: false },
-  kill_swat: { stars: 1, starsWhenWanted: 1, witness: 'none', cooldown: 0, hotScene: false },
+  shot_fired: { stars: 1, severity: 0, witness: 'civilian', cooldown: 0, hotScene: true },
+  kill_ped: { stars: 1, severity: 1, witness: 'none', cooldown: 0, hotScene: true },
+  kill_cop: { stars: 1, severity: 2, witness: 'none', cooldown: 0, hotScene: true },
+  carjack: { stars: 1, severity: 0, witness: 'civilian', cooldown: 0, hotScene: true },
+  steal_police_vehicle: { stars: 2, severity: 1, witness: 'none', cooldown: 5, hotScene: true },
+  rob_ped: { stars: 1, severity: 0, witness: 'civilian', cooldown: 0, hotScene: true },
+  rob_store: { stars: 2, severity: 2, witness: 'none', cooldown: 0, hotScene: true },
+  hit_cop_vehicle: { stars: 1, severity: 0, witness: 'none', cooldown: 8, hotScene: false },
+  hit_cop: { stars: 1, severity: 0, witness: 'none', cooldown: 8, hotScene: false },
+  explosion: { stars: 1, severity: 2, witness: 'civilian', cooldown: 0, hotScene: true },
+  attack_helicopter: { stars: 1, severity: 1, witness: 'none', cooldown: 6, hotScene: false },
+  kill_swat: { stars: 1, severity: 2, witness: 'none', cooldown: 0, hotScene: false },
 };
 
 export const MAX_WANTED_LEVEL = 6;

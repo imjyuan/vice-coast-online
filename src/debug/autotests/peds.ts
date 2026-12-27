@@ -1,4 +1,5 @@
 import type { Game } from '../../core/Game';
+import { Random } from '../../core/Random';
 import type { PedSystem } from '../../systems/peds';
 import type { PickupSystem } from '../../systems/pickups';
 import { assert, horizontalDistance, Suite, wait, waitFor, waitFrames } from './util';
@@ -17,9 +18,9 @@ export default async function peds(game: Game): Promise<void> {
   const run = (path: string, ...args: unknown[]): unknown => game.debug.run(path, ...args);
   const stateOf = (id: number): string | null => sys.byId(id)?.state ?? null;
 
-  // Downtown: dense sidewalks, daytime density 1.0.
+  // Washington Avenue, on the current street grid.
   game.time.setHour(12);
-  player.teleport({ x: -20, y: 0, z: 120 }, Math.PI);
+  player.teleport({ x: 660, y: 0, z: 133 }, Math.PI);
   game.camera.setOrbit(player.heading + Math.PI, 0.25);
   await waitFrames(game, 5);
 
@@ -29,6 +30,30 @@ export default async function peds(game: Game): Promise<void> {
     const stats = run('peds.stats') as Record<string, number>;
     assert(count >= 40, `only ${count} peds live after 8 s (target ${stats.target})`);
     assert(game.debug.errorCount === 0, `${game.debug.errorCount} console errors: ${game.debug.errors.join(' | ')}`);
+  });
+
+  // Sample the ambient crowd before gunfire scatters it and scripted witnesses are added.
+  await suite.check('wanderers-stay-on-sidewalks', async () => {
+    await wait(1500);
+    let sampled = 0;
+    let onSidewalk = 0;
+    for (const ped of sys.live) {
+      if (ped.state !== 'wander' || sampled >= 50) continue;
+      // A marked crossing joins two sidewalks. Its midpoint can legitimately
+      // be more than 3 m from either curb. Keep the same 3 m path tolerance.
+      const { x, z } = ped.position;
+      const onCrossing = graph.crosswalks.some(({ a, b }) => {
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+        return Math.hypot(x - a.x - t * dx, z - a.z - t * dz) <= 3;
+      });
+      if (onCrossing) continue;
+      sampled++;
+      const hit = graph.nearestSidewalkPoint(ped.position);
+      if (hit && horizontalDistance(hit.point, ped.position) <= 3) onSidewalk++;
+    }
+    assert(sampled >= 10, `only ${sampled} wandering peds to sample`);
+    assert(onSidewalk / sampled >= 0.9, `${onSidewalk}/${sampled} wanderers within 3 m of a sidewalk`);
   });
 
   await suite.check('aim-cower-rob-pickup-cash', async () => {
@@ -73,7 +98,7 @@ export default async function peds(game: Game): Promise<void> {
   });
 
   await suite.check('gunshot-flee-and-report', async () => {
-    // A ring of extra witnesses makes the 10% call-police roll statistically certain.
+    // Give the shot both nearby witnesses and more distant listeners.
     const p = player.position;
     for (let i = 0; i < 20; i++) {
       const a = (i / 20) * Math.PI * 2;
@@ -84,7 +109,14 @@ export default async function peds(game: Game): Promise<void> {
     const off = game.events.on('ped:reportedCrime', () => {
       reported = true;
     });
-    run('peds.gunshot');
+    // Seed only this synchronous broadcast so the 10% phone roll is repeatable.
+    const original = sys.ctx.rng;
+    sys.ctx.rng = new Random(7);
+    try {
+      run('peds.gunshot');
+    } finally {
+      sys.ctx.rng = original;
+    }
     await wait(3000);
     let near = 0;
     let reacting = 0;
@@ -100,7 +132,9 @@ export default async function peds(game: Game): Promise<void> {
   });
 
   await suite.check('vehicle-damage-ragdoll-despawn', async () => {
-    const id = run('peds.spawnHere', 'worker') as number;
+    // A randomly armed worker has 220 HP. Use the regular 170 HP pedestrian for two 90 HP hits.
+    const p = player.position;
+    const { id } = sys.spawn('worker', { x: p.x, y: p.y, z: p.z - 3 }, { weaponId: 'fists' });
     await waitFrames(game, 2);
     let died = false;
     const off = game.events.on('ped:died', (e) => {
@@ -115,20 +149,6 @@ export default async function peds(game: Game): Promise<void> {
     assert(stateOf(id) === 'dead', `state ${stateOf(id)} after lethal vehicle damage`);
     run('peds.fastForward', 22);
     await waitFor(() => sys.byId(id) === undefined, 3000, 'ragdoll despawn after the freeze + despawn timers');
-  });
-
-  await suite.check('wanderers-stay-on-sidewalks', async () => {
-    await wait(1500);
-    let sampled = 0;
-    let onSidewalk = 0;
-    for (const ped of sys.live) {
-      if (ped.state !== 'wander' || sampled >= 50) continue;
-      sampled++;
-      const hit = graph.nearestSidewalkPoint(ped.position);
-      if (hit && horizontalDistance(hit.point, ped.position) <= 3) onSidewalk++;
-    }
-    assert(sampled >= 10, `only ${sampled} wandering peds to sample`);
-    assert(onSidewalk / sampled >= 0.9, `${onSidewalk}/${sampled} wanderers within 3 m of a sidewalk`);
   });
 
   await suite.check('no-errors-after-run', () => {

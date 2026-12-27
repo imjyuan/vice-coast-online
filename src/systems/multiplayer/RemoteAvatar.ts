@@ -7,6 +7,8 @@ import {
   SRGBColorSpace,
   Vector3,
 } from 'three';
+import type { V3 } from '../../core/entities';
+import type { Object3D } from 'three';
 import { isVehicleArchetypeId, scooterLean, VEHICLES } from '../../data/vehicles';
 import { DisplayCar } from '../../gfx/MotorWorks';
 import { Runabout } from '../../gfx/Runabout';
@@ -33,6 +35,9 @@ export class RemoteAvatar {
   private targetHeading = 0;
 
   private actor: CastActor;
+  private readonly aimDirection = new Vector3();
+  private readonly travel = new Vector3();
+  private shotWeapon?: string;
 
   private car?: DisplayCar;
   private launch?: Runabout;
@@ -59,7 +64,8 @@ export class RemoteAvatar {
     this.root.position.copy(this.pos);
     this.root.add(this.charPivot);
 
-    this.actor = new CastActor(REMOTE_MODELS[slotIndex % REMOTE_MODELS.length]);
+    this.actor = new CastActor(initial.actor === 'mira' || initial.actor === 'kai'
+      ? initial.actor : REMOTE_MODELS[slotIndex % REMOTE_MODELS.length]);
     this.charPivot.add(this.actor.root);
 
     // Floating nametag + health bar + crown/bounty badge
@@ -100,6 +106,14 @@ export class RemoteAvatar {
     this.targetHeading = next.heading;
   }
 
+  fire(id: string, direction: V3): Object3D | undefined {
+    const s = this.state;
+    if (!s.alive || s.driving || s.swimming || s.emote) return;
+    // A trigger message can arrive before the next 20 Hz inventory snapshot.
+    this.shotWeapon = id;
+    return this.actor.fire(id, direction);
+  }
+
   update(dt: number, badge: string): void {
     // Smooth interpolation (teleport snap if far away)
     if (this.pos.distanceToSquared(this.targetPos) > 100) {
@@ -112,6 +126,7 @@ export class RemoteAvatar {
     while (diff < -Math.PI) diff += Math.PI * 2;
     this.heading += diff * Math.min(1, dt * 14);
 
+    this.travel.subVectors(this.targetPos, this.pos);
     this.root.position.copy(this.pos);
     this.root.rotation.y = this.heading;
 
@@ -171,8 +186,17 @@ export class RemoteAvatar {
     this.charPivot.rotation.x = fallen ? -Math.PI / 2 : 0;
     if (fallen) this.charPivot.position.y = 0.15;
     this.actor.fitSeat(s.driving ? s.vehicleArchetype ?? undefined : undefined);
-    this.actor.hold(s.alive && !s.emote && !s.driving && !s.swimming ? s.weaponId : null);
-    this.actor.play(motion);
+    if (!this.actor.firing || s.weaponId === this.shotWeapon) this.shotWeapon = undefined;
+    const weapon = this.shotWeapon ?? s.weaponId;
+    const armed = s.alive && !s.emote && !s.driving && !s.swimming && weapon !== 'fists';
+    this.actor.hold(armed ? weapon : null);
+    const aiming = armed && typeof s.aimPitch === 'number' && Number.isFinite(s.aimPitch);
+    if (aiming) {
+      const pitch = s.aimPitch ?? 0;
+      this.aimDirection.set(Math.sin(this.heading) * Math.cos(pitch), Math.sin(pitch), Math.cos(this.heading) * Math.cos(pitch));
+      if (motion === 'idle') motion = 'aim';
+    }
+    this.actor.play(motion, aiming, aiming ? this.aimDirection : undefined, this.travel);
     this.actor.update(dt);
 
     this.redrawTag(badge);

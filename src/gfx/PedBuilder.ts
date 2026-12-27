@@ -1,4 +1,4 @@
-import { Group } from 'three';
+import { Group, type Vector3 } from 'three';
 import type { CharacterId } from '../core/peers';
 import { CastActor, type CastMotion } from './CastActor';
 import type { CastKey } from './ModelAssets';
@@ -18,6 +18,8 @@ export interface PedPose {
   speed01: number;
   /** Arms forward for aiming. */
   aiming: boolean;
+  aimDirection?: Vector3;
+  velocity?: Vector3;
   /** Both arms straight up (cower). */
   handsUp: boolean;
   /** 0 = upright, 1 = lying on the back (death tip-over). */
@@ -100,13 +102,13 @@ export function animatePed(rig: PedRig, pose: PedPose, dt = 0): void {
   const seated = pose.driving || pose.sitting;
   actor.fitSeat(seated ? pose.vehicleArchetype : undefined);
   actor.hold(seated || pose.gesture || pose.swimming || pose.fallen > 0 || pose.handsUp ? null : pose.weaponId);
-  actor.play(motion, pose.aiming);
+  actor.play(motion, pose.aiming, pose.aiming ? pose.aimDirection : undefined, pose.velocity);
   // Match contact timing to the authored stride at normal movement speed.
   const rate = pose.swimming ? 0.85 + 0.55 * pose.speed01
     : motion === 'run' ? Math.min(1.35, Math.max(0.8, pose.speed01 * 7 / 4.5))
     : motion === 'walk' ? Math.min(1.42, Math.max(0.6, pose.speed01 * 7 / 1.36))
     : 1;
-  actor.update(dt * rate, pose.steer);
+  actor.update(dt * rate, pose.steer, dt);
   if (!pose.driving && !pose.sitting) rig.root.rotation.x = -pose.fallen * (Math.PI / 2);
   if (pose.fallen > 0) rig.root.position.y += pose.fallen * 0.15;
 }

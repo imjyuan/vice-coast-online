@@ -198,7 +198,7 @@ export class CompanionBrain implements PedBrain {
   }
 
   private engage(ped: IPed, target: IPed, dt: number): void {
-    ped.face(target.position);
+    ped.face(target.position, true);
     this.fireTimer -= dt;
     if (this.fireTimer > 0) return;
     this.fireTimer = 1 / C.combat.shotsPerSecond;

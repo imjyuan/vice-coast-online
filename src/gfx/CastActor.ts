@@ -1,7 +1,11 @@
 import { BufferGeometry, Color, Float32BufferAttribute, AnimationAction, AnimationClip, AnimationMixer, Group, Mesh, MeshStandardMaterial, Quaternion, SkinnedMesh } from 'three';
+import type { Object3D } from 'three';
+import type { V3 } from '../core/entities';
+import { gripGeometry } from './GripGeometry';
+import { WeaponPose } from './WeaponPose';
 import { detailLevel } from './DetailLevels';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { cloneWeaponModel, getLoadedAnimations, getLoadedModel, motionBank, type CastKey } from './ModelAssets';
+import { heldProp, getLoadedAnimations, getLoadedModel, motionBank, type CastKey } from './ModelAssets';
 
 /** The two skeletons use identical action names and metre scale. */
 export const CAST_MOTIONS = {
@@ -111,15 +115,6 @@ function movingAim(steps: AnimationClip, aim: AnimationClip): AnimationClip {
   return clip;
 }
 
-// Distance from the centre of the normalized weapon to its grip along the barrel and up.
-const GRIPS: Record<string, [number, number]> = {
-  pistol: [0.095, 0.035],
-  smg: [0.075, 0.04],
-  shotgun: [0.19, 0.041],
-  rifle: [0.135, 0.051],
-  sniper: [0.22, 0.022],
-};
-
 /** Independent bones and mixer per actor. Geometry, vertex colours and authored clips stay shared. */
 export class CastActor {
   readonly root: Group;
@@ -127,10 +122,11 @@ export class CastActor {
   private current: AnimationAction;
   private motion: CastMotion = 'idle';
   private aimingOnMove = false;
-  private weapon: Group | null = null;
-  private weaponId: string | null = null;
+  private weapon?: WeaponPose;
+  private aimDirection?: V3;
+  private strideVelocity?: V3;
   private readonly ownedMaterials: MeshStandardMaterial[] = [];
-  private clothing?: { mesh: SkinnedMesh; original: BufferGeometry; material: MeshStandardMaterial };
+  private clothing?: { mesh: SkinnedMesh; original: BufferGeometry; material: MeshStandardMaterial; dyed?: BufferGeometry };
   private outfit = 0;
   private level = 0;
   private silhouette?: { mesh: SkinnedMesh; full: BufferGeometry };
@@ -176,8 +172,14 @@ export class CastActor {
     const level = squared > far * far ? 2 : squared > mid * mid ? 1 : 0;
     if (level === this.level) return;
     this.level = level;
+    this.refreshHands();
+  }
+
+  private refreshHands(): void {
+    if (!this.silhouette) return;
     const { mesh, full } = this.silhouette;
-    mesh.geometry = detailLevel(full, level);
+    const base = this.clothing?.dyed ?? detailLevel(full, this.level);
+    mesh.geometry = this.weapon ? gripGeometry(mesh, base, this.key === 'mira') : base;
   }
 
   private action(motion: CastMotion, aimingOnMove = false): AnimationAction {
@@ -189,10 +191,17 @@ export class CastActor {
     return this.mixer.clipAction(aim ? movingAim(clip, aim) : clip);
   }
 
-  play(motion: CastMotion, aiming = false): void {
+  play(motion: CastMotion, aiming = false, direction?: V3, velocity?: V3): void {
+    this.aimDirection = direction;
+    if (this.firing) {
+      aiming = true;
+      if (motion === 'idle' || motion === 'talk') motion = 'aim';
+    }
     const moving = motion === 'walk' || motion === 'run';
     const aimingOnMove = moving && aiming;
+    this.strideVelocity = aimingOnMove ? velocity : undefined;
     if (motion === this.motion && aimingOnMove === this.aimingOnMove) return;
+    this.weapon?.restore();
     this.aimingOnMove = aimingOnMove;
     const next = this.action(motion, aimingOnMove).reset();
     const stride = moving && (this.motion === 'walk' || this.motion === 'run');
@@ -217,32 +226,39 @@ export class CastActor {
   }
 
   hold(id?: string | null): void {
-    const wanted = id && Object.hasOwn(GRIPS, id) ? id : null;
-    if (wanted === this.weaponId) return;
-    this.weapon?.removeFromParent();
-    this.weapon = null;
-    this.weaponId = wanted;
-    if (!wanted) return;
-    const hand = this.root.getObjectByName('RightHand');
-    const gun = cloneWeaponModel(wanted);
-    if (!hand || !gun) return;
-    const [forward, height] = GRIPS[wanted];
-    // In aim pose, local +Y points from wrist through fingers, +Z above the knuckles.
-    const compact = this.key === 'mira';
-    gun.position.set(0, (compact ? 0.047 : 0.073) + forward, (compact ? 0.019 : 0.026) + height);
-    gun.rotation.set(Math.PI / 2, Math.PI, 0);
-    hand.add(gun);
-    this.weapon = gun;
+    const wanted = id && id !== 'fists' ? id : null;
+    if (wanted === (this.weapon?.id ?? null)) return;
+    this.weapon?.dispose();
+    this.weapon = undefined;
+    if (wanted) {
+      const prop = heldProp(wanted);
+      if (prop) this.weapon = new WeaponPose(this.root, prop, wanted, this.key === 'mira');
+    }
+    this.refreshHands();
   }
 
-  update(dt: number, steer = 0): void {
+  /** Fired in a simulation step. Read the marker only after the next pose sample. */
+  fire(id: string, direction: V3): Object3D | undefined {
+    this.hold(id);
+    return this.weapon?.fire(direction);
+  }
+
+  get armed(): boolean { return !!this.weapon; }
+  get firing(): boolean { return this.weapon?.firing === true; }
+
+  update(dt: number, steer = 0, elapsed = dt): void {
     // Restore the authored pose before animation sampling. Three may skip writes for
     // constant tracks, so directly accumulating a delta would twist the arms over time.
     if (this.steering && this.leftArm && this.rightArm) {
       this.leftArm.quaternion.copy(this.steering.left);
       this.rightArm.quaternion.copy(this.steering.right);
     }
+    this.weapon?.restore();
+    // Reverse only the stride phase when retreating. Recoil and fades
+    // continue on positive simulation time, independent of leg cadence.
+    this.current.timeScale = this.weapon?.stride(this.aimDirection, this.strideVelocity) ?? 1;
     this.mixer.update(dt);
+    this.weapon?.update(elapsed, this.motion === 'aim' || this.aimingOnMove, this.aimDirection);
     if (this.motion === 'drive' && steer && this.leftArm && this.rightArm) {
       this.steering ??= { left: new Quaternion(), right: new Quaternion() };
       this.steering.left.copy(this.leftArm.quaternion);
@@ -262,20 +278,22 @@ export class CastActor {
       this.distance(0);
       this.root.traverse(mesh => {
         if (mesh instanceof SkinnedMesh && mesh.material instanceof MeshStandardMaterial) {
-          this.clothing = { mesh, original: mesh.geometry, material: mesh.material };
+          this.clothing = { mesh, original: this.silhouette?.full ?? mesh.geometry, material: mesh.material };
         }
       });
     }
     if (!this.clothing) return;
     const { mesh, original, material } = this.clothing;
-    if (mesh.geometry !== original) {
-      mesh.geometry.dispose();
+    if (this.clothing.dyed) {
+      if (mesh.geometry !== this.clothing.dyed) mesh.geometry.dispose();
+      this.clothing.dyed.dispose();
+      this.clothing.dyed = undefined;
       (mesh.material as MeshStandardMaterial).dispose();
       mesh.geometry = original;
       mesh.material = material;
     }
     this.outfit = choice;
-    if (!choice) return;
+    if (!choice) return this.refreshHands();
     const top = new Color([0xffffff, 0x75f1ff, 0xfa86a1, 0x4775ba, 0xc080f8][choice]);
     const skirt = new Color([0xffffff, 0xfdf4de, 0xb4ceff, 0xffdfa3, 0xffc35f][choice]);
     const geo = original.clone();
@@ -297,7 +315,8 @@ export class CastActor {
       c.toArray(dye, i * 3);
     }
     geo.setAttribute('color', new Float32BufferAttribute(dye, 3));
-    mesh.geometry = geo;
+    this.clothing.dyed = geo;
+    this.refreshHands();
     const local = material.clone();
     local.vertexColors = true;
     if (this.key === 'mira') portraitLight(local);
@@ -306,6 +325,7 @@ export class CastActor {
   }
 
   dispose(): void {
+    this.hold(null);
     this.dress(0);
     this.root.removeFromParent();
     this.mixer.stopAllAction();

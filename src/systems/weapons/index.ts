@@ -84,6 +84,7 @@ export class WeaponSystem implements GameSystem, IWeaponsPeer {
     if (isNew) this.game.audio.play('pickup.weapon');
     else this.game.audio.play('pickup.ammo');
     if (isNew && C.autoEquipOnGive && this.ammo.current === 'fists') this.equip(weaponId);
+    else if (weaponId === this.ammo.current) this.publishState();
   }
 
   equip(weaponId: WeaponId): void {
@@ -92,12 +93,14 @@ export class WeaponSystem implements GameSystem, IWeaponsPeer {
     this.ammo.current = weaponId;
     this.fireCooldown = Math.max(this.fireCooldown, 0.25);
     this.emptyClicked = false;
+    this.publishState();
     this.game.audio.play('weapon.switch');
     this.game.events.emit('weapon:equipped', { weaponId });
   }
 
   addAmmo(weaponId: WeaponId, amount: number): void {
     this.ammo.addAmmo(weaponId, amount);
+    if (weaponId === this.ammo.current) this.publishState();
   }
 
   has(weaponId: WeaponId): boolean {
@@ -142,6 +145,8 @@ export class WeaponSystem implements GameSystem, IWeaponsPeer {
     p.halfAngle = npcSpreadHalfAngle(def.spreadDeg, accuracy, N.spreadPenalty, N.missChance, N.missOffsetRad);
     p.exclude = shooter;
     p.shooter = shooter;
+    // FireParams is shared with player fire. Player perks must not carry over to NPC shots.
+    p.damageMultiplier = 1;
     p.exactFirst = false;
     this.hitscan.fire(p);
   }
@@ -192,7 +197,8 @@ export class WeaponSystem implements GameSystem, IWeaponsPeer {
     this.aimingPrev = this.aiming;
 
     const view = this.crosshairView;
-    view.visible = usable && (this.aiming || (mounted && VEHICLE_WEAPONS.has(def.id)));
+    const hipFire = !mounted && def.rpm > 0 && player.entity.rig.actor.firing;
+    view.visible = usable && (this.aiming || hipFire || (mounted && VEHICLE_WEAPONS.has(def.id)));
     view.reload01 = this.reloadTimer > 0 ? 1 - this.reloadTimer / this.reloadTotal : null;
     view.scope = this.aiming && def.id === 'sniper';
     this.crosshair?.update(view);
@@ -297,6 +303,7 @@ export class WeaponSystem implements GameSystem, IWeaponsPeer {
     const id = this.ammo.current;
     this.ammo.completeReload(id);
     this.emptyClicked = false;
+    this.publishState();
     this.game.audio.play('weapon.cock', { position: this.game.player.position });
     this.game.events.emit('weapon:reloaded', { weaponId: id });
   }

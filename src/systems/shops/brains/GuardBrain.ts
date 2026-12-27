@@ -43,7 +43,7 @@ export class GuardBrain implements PedBrain {
 
     if (this.hostile) {
       ped.state = 'fight';
-      ped.face(ctx.playerPosition);
+      ped.face(ctx.playerPosition, true);
       this.fireTimer -= dt;
       if (this.fireTimer <= 0 && ctx.playerDistance < 40) {
         if (shootPlayer(ped, ctx, 'pistol', C.accuracy)) this.fireTimer = C.fireInterval;

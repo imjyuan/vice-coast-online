@@ -11,7 +11,7 @@ export interface CrosshairView {
 const RELOAD_CIRCUMFERENCE = 2 * Math.PI * 16;
 
 /**
- * Center crosshair shown while aiming (or driving with a window weapon), hit markers
+ * Center crosshair shown while aiming, firing on foot or driving with a window weapon, hit markers
  * (white hit / red kill) from `weapon:hit`, a reload arc and the sniper scope overlay.
  */
 export class Crosshair {
