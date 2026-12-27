@@ -1,1 +1,0 @@
-import{U as e,r as t}from"./index-Bd6FB3k1.js";function n(n){let r=t(`atelier`)?.getObjectByName(n);return r instanceof e?r:null}export{n as t};
